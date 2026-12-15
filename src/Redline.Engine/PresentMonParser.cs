@@ -5,9 +5,6 @@ namespace Redline.Engine;
 /// <summary>Parses PresentMon CSV lines and hands back the frame times of the busiest (game) process since the last call.</summary>
 public sealed class PresentMonParser
 {
-    static readonly HashSet<string> System = new(StringComparer.OrdinalIgnoreCase)
-        { "dwm.exe", "explorer.exe", "Redline.exe", "SearchHost.exe", "StartMenuExperienceHost.exe", "TextInputHost.exe", "ShellExperienceHost.exe" };
-
     int _app = -1, _ft = -1;
     readonly Dictionary<string, List<double>> _frames = new(StringComparer.OrdinalIgnoreCase);
     readonly object _gate = new();
@@ -24,7 +21,7 @@ public sealed class PresentMonParser
         }
         if (cols.Length <= Math.Max(_app, _ft)) return;
         var proc = cols[_app].Trim();
-        if (proc.Length == 0 || System.Contains(proc)) return;
+        if (!Core.Stats.GameFpsLog.IsGame(proc)) return;   // desktop, browsers, launchers, Redline itself
         if (!double.TryParse(cols[_ft], NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) || ms <= 0 || ms > 1000) return;
         lock (_gate)
         {

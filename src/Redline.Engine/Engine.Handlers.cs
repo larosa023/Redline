@@ -41,6 +41,8 @@ public sealed partial class Engine
                 MessageTypes.ImportProfile => ImportProfile(req),
                 MessageTypes.ExportReport => IpcMessage.OkFor(req.Id, new ReportResponse(ReportFiles())),
                 MessageTypes.RunBeforeAfter => StartBeforeAfter(req),
+                MessageTypes.GetGameFps => GetGameFps(req),
+                MessageTypes.ClearGameFps => ClearGameFps(req),
                 _ => await ExtraAsync(req),
             };
         }
@@ -291,11 +293,14 @@ public sealed partial class Engine
         if (n.TempCeilingC is < TemperatureGuard.MinCeilingC or > TemperatureGuard.MaxCeilingC)
             throw new ArgumentException($"Temperature limit must be {TemperatureGuard.MinCeilingC}–{TemperatureGuard.MaxCeilingC} °C.");
         if (n.ElectricityRatePerKwh < 0) throw new ArgumentException("Electricity rate can't be negative.");
+        if (n.Alerts.Count > Core.Alerts.AlertRule.MaxRules) throw new ArgumentException($"You can have up to {Core.Alerts.AlertRule.MaxRules} alerts.");
+        if (n.Alerts.Select(a => a.Id).Distinct().Count() != n.Alerts.Count) throw new ArgumentException("Two alerts have the same id.");
+        if (n.Alerts.SelectMany(a => a.Validate()).FirstOrDefault() is { } bad) throw new ArgumentException(bad);
         _settings = n with { BaseProfileId = _settings.BaseProfileId, PersonalBestMhz = _settings.PersonalBestMhz };
         _settingsStore.Save(_settings);
         foreach (var s in _slots) s.Guard.CeilingC = n.TempCeilingC;
         _switcher = new ProfileSwitcher(n.GameRules, _settings.BaseProfileId);
-        _frames?.SetEnabled(n.OverlayEnabled);
+        _frames?.SetEnabled(FramesWanted);
         return IpcMessage.OkFor(req.Id, BuildState());
     }
 

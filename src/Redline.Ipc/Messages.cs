@@ -19,7 +19,9 @@ public static class MessageTypes
         DeleteProfile = "DeleteProfile", RenameProfile = "RenameProfile", StartAutoTune = "StartAutoTune",
         CancelAutoTune = "CancelAutoTune", RunBeforeAfter = "RunBeforeAfter", UpdateSettings = "UpdateSettings",
         GetHistory = "GetHistory", ExportReport = "ExportReport", AcceptIntelWaiver = "AcceptIntelWaiver",
-        GetWeekly = "GetWeekly", Quit = "Quit", GetSeries = "GetSeries", ImportProfile = "ImportProfile";
+        GetWeekly = "GetWeekly", Quit = "Quit", GetSeries = "GetSeries", ImportProfile = "ImportProfile",
+        GetGameFps = "GetGameFps", ClearGameFps = "ClearGameFps", GetCheckup = "GetCheckup", StartVramTest = "StartVramTest",
+        CancelVramTest = "CancelVramTest", StartStabilityCheck = "StartStabilityCheck", CancelStabilityCheck = "CancelStabilityCheck";
 
     // Responses
     public const string Ok = "Ok", ErrorResponse = "Error";
@@ -27,16 +29,18 @@ public static class MessageTypes
     // Events (helper → app)
     public const string State = "State", Telemetry = "Telemetry", AutoTuneProgress = "AutoTuneProgress",
         KeepOrRevertTick = "KeepOrRevertTick", GuardAction = "GuardAction", Toast = "Toast", FpsSample = "FpsSample",
-        BeforeAfterResult = "BeforeAfterResult";
+        BeforeAfterResult = "BeforeAfterResult", VramTestProgress = "VramTestProgress", StabilityCheckProgress = "StabilityCheckProgress";
 
     public static IReadOnlyList<string> Requests { get; } =
     [
         GetState, SubscribeTelemetry, UnsubscribeTelemetry, StageApply, ConfirmKeep, RevertNow, ApplyProfile, ResetFactory, Undo,
         SaveProfile, AddProfile, DeleteProfile, RenameProfile, StartAutoTune, CancelAutoTune, RunBeforeAfter, UpdateSettings,
         GetHistory, ExportReport, AcceptIntelWaiver, GetWeekly, Quit, GetSeries, ImportProfile,
+        GetGameFps, ClearGameFps, GetCheckup, StartVramTest, CancelVramTest, StartStabilityCheck, CancelStabilityCheck,
     ];
 
-    public static IReadOnlyList<string> Events { get; } = [State, Telemetry, AutoTuneProgress, KeepOrRevertTick, GuardAction, Toast, FpsSample, BeforeAfterResult];
+    public static IReadOnlyList<string> Events { get; } = [State, Telemetry, AutoTuneProgress, KeepOrRevertTick, GuardAction, Toast, FpsSample, BeforeAfterResult,
+        VramTestProgress, StabilityCheckProgress];
 
     public static IReadOnlySet<string> All { get; } = Requests.Concat(Events).Append(Ok).Append(ErrorResponse).ToHashSet();
 }
@@ -76,7 +80,12 @@ public sealed record HistoryResponse(IReadOnlyList<HistoryEntry> Entries);
 
 // ---- State & events ----
 public sealed record DeviceState(string Id, string Name, Vendor Vendor, Capabilities Caps, TuneSettings Active, string? ActiveProfileId,
-    DriverVerdict Driver, bool IntelWaiverAccepted, bool Available);
+    DriverVerdict Driver, bool IntelWaiverAccepted, bool Available)
+{
+    /// <summary>The fans reported 0 RPM while warm, so Redline gave them back to the card until the next apply.</summary>
+    public bool FanHandedBack { get; init; }
+    public string DriverVersion { get; init; } = "";
+}
 
 public sealed record HelperState(string HelperVersion, IReadOnlyList<DeviceState> Devices, CpuState? Cpu, IReadOnlyList<Profile> Profiles,
     AppSettings Settings, bool PawnIoInstalled, StartupDecision LastStartup, bool AutoTuneRunning, double? PersonalBestMhz, bool NewPersonalBest);
@@ -93,3 +102,7 @@ public sealed record SeriesRequest(StatsRange Range);
 public sealed record SeriesResponse(IReadOnlyList<StatSeries> Series);
 public sealed record ImportProfileRequest(Profile Profile);
 public sealed record BeforeAfterResultEvent(string ProfileId, BeforeAfter? Result, string? Error);
+
+// ---- 1.1 ----
+public sealed record GameFpsRow(GameComparison Comparison, string ProfileName);
+public sealed record GameFpsResponse(IReadOnlyList<GameFpsRow> Games, bool TrackingOn);

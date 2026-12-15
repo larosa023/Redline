@@ -46,6 +46,16 @@ public sealed record AppSettings : IVersioned
     public double? PersonalBestMhz { get; init; }
     /// <summary>GPUs whose vendor overclocking waiver (Intel) the user accepted; re-sent each time the helper starts.</summary>
     public IReadOnlyList<string> AcceptedWaivers { get; init; } = [];
+    /// <summary>Sensor alerts. They only notify; they never change settings.</summary>
+    public IReadOnlyList<Alerts.AlertRule> Alerts { get; init; } = Redline.Core.Alerts.AlertRule.Defaults;
+    /// <summary>Measure frame rate in games (read-only, through Windows' own event tracing) even with the overlay off.</summary>
+    public bool FpsTracking { get; init; }
+    /// <summary>Show the GPU temperature as the tray icon.</summary>
+    public bool TrayTemperature { get; init; }
+    /// <summary>What the in-game overlay shows, in order. Empty = the 1.0 layout.</summary>
+    public IReadOnlyList<string> OverlayItems { get; init; } = [];
+    /// <summary>"Small", "Medium" or "Large".</summary>
+    public string OverlaySize { get; init; } = "Medium";
 }
 
 public sealed record Profile(string Id, string Name, string Icon, TuneSettings Gpu, CpuBoostSettings? Cpu,

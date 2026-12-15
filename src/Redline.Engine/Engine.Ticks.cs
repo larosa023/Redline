@@ -69,10 +69,7 @@ public sealed partial class Engine
                     }
                 }
 
-                if (t is not null && s.Active.Fan is { } curve && s.Dev is IFanPercentControl fan)
-                {
-                    try { await fan.SetFanPercentAsync(curve.Evaluate(t.TempC), CancellationToken.None); } catch (Exception) { }
-                }
+                if (t is not null) await RunFanCurveAsync(s, t, events);
 
                 if (s == Primary) RecordHistory(t, cpu);
                 if (t is not null && s == Primary)
@@ -90,6 +87,8 @@ public sealed partial class Engine
 
                 events.Add((MessageTypes.Telemetry, new TelemetryEvent(s.Dev.Id, t, cpu, game)));
             }
+            CheckAlerts(cpu, events);
+            MaybeSaveGameFps();
         }
         finally { _gate.Release(); }
         foreach (var (type, payload) in events) Event?.Invoke(IpcMessage.Create(0, type, payload));

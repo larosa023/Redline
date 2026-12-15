@@ -56,6 +56,11 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
         public TemperatureGuard Guard = new();
         public bool Lost;
         public Telemetry? LastTelemetry;
+        public readonly Core.Fans.FanController Fan = new();
+        public readonly Core.Fans.FanWatchdog FanWatch = new();
+        public Core.Fans.FanCurve? FanCurveRunning;
+        /// <summary>The fans looked stuck, so they were handed back to the card until the next apply.</summary>
+        public bool FanHandedBack;
     }
 
     readonly EngineOptions _o;
@@ -100,6 +105,8 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
         _statsHistory = new StatsHistory(time);
         _pawnIo = pawnIoInstalled ?? (() => false);
         Directory.CreateDirectory(o.DataDir);
+        _gameFpsPath = Path.Combine(o.DataDir, "game-fps.json");
+        _gameFps = LoadGameFps(_gameFpsPath);
         _journal = new SafeStartJournal(Path.Combine(o.DataDir, "journal.json"));
         _settingsStore = new JsonStore<AppSettings>(Path.Combine(o.DataDir, "settings.json"), () => new AppSettings());
         _profiles = new ProfileStore(o.DataDir);
@@ -123,6 +130,7 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
         if (frameTimesMs.Count == 0) return;
         var (avg, low) = FrameStats.From(frameTimesMs);
         _lastFps = (_time.GetUtcNow(), avg);
+        RecordGameFrames(process, frameTimesMs);
         Emit(MessageTypes.FpsSample, new FpsSampleEvent(process, avg, low));
     }
 
@@ -182,7 +190,7 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
             _procs.Started += OnGameStarted;
             _procs.Stopped += OnGameStopped;
             _signals.DriverReset += OnDriverReset;
-            if (_frames is not null) { _frames.Frames += OnFrames; _frames.SetEnabled(_settings.OverlayEnabled); }
+            if (_frames is not null) { _frames.Frames += OnFrames; _frames.SetEnabled(FramesWanted); }
             _poll = _time.CreateTimer(_ => Track(TickAsync()), null, CurrentPollInterval, CurrentPollInterval);
         }
         finally { _gate.Release(); }
@@ -245,6 +253,7 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
         _procs.Started -= OnGameStarted; _procs.Stopped -= OnGameStopped; _signals.DriverReset -= OnDriverReset;
         if (_frames is not null) _frames.Frames -= OnFrames;
         foreach (var s in _slots) { s.PendingTicker?.Dispose(); s.Pending?.Dispose(); }
+        SaveGameFps();
         try { if (AutoTuneTask is { } t) await t; } catch (OperationCanceledException) { }
         try { if (BeforeAfterTask is { } b) await b; } catch (Exception) { }
         await IdleAsync();
@@ -279,6 +288,7 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
         _journal.MarkPending(s.Dev.Id, settings, reason);
         var r = settings.IsFactory ? await ResetDeviceAsync(s) : await s.Dev.ApplyAsync(settings, CancellationToken.None);
         s.Active = r.Actual;
+        s.FanCurveRunning = null;   // start the curve fresh (and give a handed-back fan another chance) after any apply
         if (confirm) { _journal.MarkConfirmed(s.Dev.Id, r.Actual); s.LastGood = r.Actual; }
         if (s.Active.Fan is null && s.Dev is IFanPercentControl f) await f.SetFanAutoAsync(CancellationToken.None);
         return r.Actual;
@@ -332,7 +342,8 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
     HelperState BuildState()
     {
         var devices = _slots.Select(s => new DeviceState(s.Dev.Id, s.Dev.Name, s.Dev.Vendor, s.Dev.Capabilities, s.Active, s.ActiveProfileId,
-            DriverPolicy.Check(s.Dev.Vendor, s.Dev.DriverVersion), s.Dev is not IRequiresWaiver w || w.WaiverAccepted, !s.Lost)).ToList();
+            DriverPolicy.Check(s.Dev.Vendor, s.Dev.DriverVersion), s.Dev is not IRequiresWaiver w || w.WaiverAccepted, !s.Lost)
+            { FanHandedBack = s.FanHandedBack, DriverVersion = s.Dev.DriverVersion }).ToList();
         return new HelperState(_o.HelperVersion, devices, SafeCpu(), _profiles.All(), _settings, _pawnIo(), _lastStartup,
             _autoTuneRun is { IsCompleted: false }, _best.Best, _best.IsNewBest);
     }
