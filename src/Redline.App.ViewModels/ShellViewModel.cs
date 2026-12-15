@@ -16,7 +16,7 @@ public sealed class ShellViewModel : ObservableObject
     string? _lastError;
     string _theme = "daylight";
 
-    public ShellViewModel(IHelperClient helper, Action<Action> post)
+    public ShellViewModel(IHelperClient helper, Action<Action> post, IRecordingSink? recordings = null)
     {
         _helper = helper;
         _post = post;
@@ -30,6 +30,10 @@ public sealed class ShellViewModel : ObservableObject
         Tools = new ToolsViewModel(this);
         Overlay = new OverlayViewModel(this);
         Tray = new TrayViewModel(this);
+        Alerts = new AlertsViewModel(this);
+        Checkup = new CheckupViewModel(this);
+        Recorder = new RecorderViewModel(recordings ?? new FolderRecordingSink(
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Redline", "Recordings")));
         RepairCommand = new AsyncRelayCommand(RepairAsync);
         RetryCommand = new AsyncRelayCommand(LoadAsync);
         SetThemeCommand = new ParamCommand<string>(k => _ = SetThemeAsync(k));
@@ -47,6 +51,9 @@ public sealed class ShellViewModel : ObservableObject
     public ToolsViewModel Tools { get; }
     public OverlayViewModel Overlay { get; }
     public TrayViewModel Tray { get; }
+    public AlertsViewModel Alerts { get; }
+    public CheckupViewModel Checkup { get; }
+    public RecorderViewModel Recorder { get; }
     public AsyncRelayCommand RepairCommand { get; }
     public AsyncRelayCommand RetryCommand { get; }
     public ParamCommand<string> SetThemeCommand { get; }
@@ -230,6 +237,8 @@ public sealed class ShellViewModel : ObservableObject
         Tools.OnState();
         Overlay.OnState();
         Tray.OnStateChanged();
+        Alerts.OnState();
+        Checkup.OnState();
     }
 
     void OnEvent(IpcMessage m)
@@ -237,8 +246,15 @@ public sealed class ShellViewModel : ObservableObject
         switch (m.Type)
         {
             case MessageTypes.State when m.PayloadAs<HelperState>() is { } s: State = s; break;
-            case MessageTypes.Telemetry when m.PayloadAs<TelemetryEvent>() is { } t: Home.OnTelemetry(t); Overlay.OnTelemetry(t); break;
-            case MessageTypes.FpsSample when m.PayloadAs<FpsSampleEvent>() is { } f: Overlay.OnFps(f); break;
+            case MessageTypes.Telemetry when m.PayloadAs<TelemetryEvent>() is { } t:
+                Home.OnTelemetry(t); Overlay.OnTelemetry(t); Tray.OnTelemetry(t); Recorder.OnTelemetry(t, DateTimeOffset.UtcNow);
+                break;
+            case MessageTypes.FpsSample when m.PayloadAs<FpsSampleEvent>() is { } f: Overlay.OnFps(f); Recorder.OnFps(f); break;
+            case MessageTypes.VramTestProgress when m.PayloadAs<VramTestProgressEvent>() is { } v: Checkup.OnVramProgress(v); break;
+            case MessageTypes.StabilityCheckProgress when m.PayloadAs<StabilityCheckProgressEvent>() is { } sc:
+                AutoTune.OnCheckProgress(sc);
+                if (sc.Result is not null) _ = RefreshAsync();
+                break;
             case MessageTypes.BeforeAfterResult when m.PayloadAs<BeforeAfterResultEvent>() is { } b: Tools.OnBeforeAfter(b); break;
             case MessageTypes.KeepOrRevertTick when m.PayloadAs<KeepOrRevertTickEvent>() is { } k:
                 Tune.OnTick(k);

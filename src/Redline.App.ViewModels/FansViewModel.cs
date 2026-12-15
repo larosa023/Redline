@@ -17,7 +17,8 @@ public sealed class FanPointViewModel(int temp, int pct, Action changed) : Obser
 public sealed class FansViewModel : ObservableObject
 {
     readonly ShellViewModel _shell;
-    bool _custom;
+    bool _custom, _fanStop;
+    double _smoothing = FanCurve.Default.HysteresisC, _stopBelow = 40;
 
     public FansViewModel(ShellViewModel shell)
     {
@@ -39,11 +40,28 @@ public sealed class FansViewModel : ObservableObject
     public int MinPct => _shell.Device?.Caps.Range(Control.FanSpeed)?.Min ?? 0;
     public bool UseCustomCurve { get => _custom; set { if (SetProperty(ref _custom, value)) Changed(); } }
 
-    public FanCurve Curve => new(Points.Select(p => new FanPoint(p.TempC, p.Pct)).ToList());
+    public FanCurve Curve => new(Points.Select(p => new FanPoint(p.TempC, p.Pct)).ToList())
+    {
+        HysteresisC = (int)Math.Round(_smoothing),
+        ZeroRpmBelowC = _fanStop ? (int)Math.Round(_stopBelow) : null,
+    };
+
+    /// <summary>Degrees the card must cool before fans slow down again, so they don't rev up and down.</summary>
+    public double SmoothingC { get => _smoothing; set { if (SetProperty(ref _smoothing, Math.Clamp(Math.Round(value), 0, FanCurve.MaxHysteresisC))) Changed(); } }
+
+    /// <summary>Let the card's own fan-stop take over below a temperature (quiet at the desktop).</summary>
+    public bool FanStop { get => _fanStop; set { if (SetProperty(ref _fanStop, value)) Changed(); } }
+    public double FanStopBelowC { get => _stopBelow; set { if (SetProperty(ref _stopBelow, Math.Clamp(Math.Round(value), FanCurve.MinZeroRpmC, FanCurve.MaxZeroRpmC))) Changed(); } }
+    public int SmoothingMax => FanCurve.MaxHysteresisC;
+    public int FanStopMin => FanCurve.MinZeroRpmC;
+    public int FanStopMax => FanCurve.MaxZeroRpmC;
+
+    /// <summary>Redline saw the fans not spinning while the card was warm and gave fan control back to the card.</summary>
+    public bool FanHandedBack => _shell.Device?.FanHandedBack == true;
 
     internal void OnState()
     {
-        OnPropertyChanged(nameof(CanControl)); OnPropertyChanged(nameof(MinPct));
+        OnPropertyChanged(nameof(CanControl)); OnPropertyChanged(nameof(MinPct)); OnPropertyChanged(nameof(FanHandedBack));
         var active = _shell.Device?.Active.Fan;
         _custom = active is not null;
         OnPropertyChanged(nameof(UseCustomCurve));
@@ -52,6 +70,8 @@ public sealed class FansViewModel : ObservableObject
 
     void Load(FanCurve c)
     {
+        _smoothing = c.HysteresisC; _fanStop = c.ZeroRpmBelowC is not null; _stopBelow = c.ZeroRpmBelowC ?? 40;
+        OnPropertyChanged(nameof(SmoothingC)); OnPropertyChanged(nameof(FanStop)); OnPropertyChanged(nameof(FanStopBelowC));
         Points.Clear();
         foreach (var p in c.Points) Points.Add(new FanPointViewModel(p.TempC, p.Pct, Changed));
         Changed();

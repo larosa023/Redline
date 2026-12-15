@@ -19,6 +19,29 @@ public sealed class ToolsViewModel : ObservableObject
         _shell = shell;
         BeforeAfterCommand = new AsyncRelayCommand(BeforeAfterAsync, () => !_busy && Selected is { Gpu.IsFactory: false });
         ImportCommand = new AsyncRelayCommand(ImportAsync, () => _import.Trim().Length > 0);
+        SaveCapCommand = new AsyncRelayCommand(SaveCapAsync, () => Selected is { } p && p.Id != Profile.FactoryId && FpsCapAvailable);
+    }
+
+    // ---- frame rate cap through the graphics driver, per profile ----
+    bool _capOn;
+    double _cap = 141;
+
+    public AsyncRelayCommand SaveCapCommand { get; }
+    public bool FpsCapAvailable => _shell.State?.FpsCapAvailable == true;
+    public bool CapEditable => FpsCapAvailable && Selected is { } p && p.Id != Profile.FactoryId;
+    public bool CapOn { get => _capOn; set => SetProperty(ref _capOn, value); }
+    public double CapFps { get => _cap; set => SetProperty(ref _cap, Math.Clamp(Math.Round(double.IsFinite(value) ? value : 141), Core.Fps.FpsCapManager.MinFps, Core.Fps.FpsCapManager.MaxFps)); }
+    public string CapHint => !FpsCapAvailable
+        ? "A frame rate cap through the graphics driver is available on NVIDIA cards for now."
+        : Selected is { Id: Profile.FactoryId } ? "Factory never changes the frame rate cap. Pick another profile."
+        : _shell.Device?.ActiveProfileId == _profileId && _shell.State?.FpsCapActive is { } a ? $"On now: {a} FPS."
+        : "Uses the same frame rate limit as NVIDIA's own control panel, for every game, while this profile is on. Your own setting comes back when the profile turns off, on Factory, or if you uninstall Redline. A cap a few FPS under your monitor's refresh rate keeps input lag low with G-SYNC.";
+
+    async Task SaveCapAsync()
+    {
+        if (Selected is not { } p) return;
+        await _shell.SendAsync(MessageTypes.SaveProfile, new ProfileRequest(p with { FpsCap = _capOn ? (int)_cap : null }));
+        Message = _capOn ? $"{p.Name} will cap games at {(int)_cap} FPS when it's on." : $"{p.Name} won't change the frame rate cap.";
     }
 
     public AsyncRelayCommand BeforeAfterCommand { get; }
@@ -53,6 +76,10 @@ public sealed class ToolsViewModel : ObservableObject
 
     void Refresh()
     {
+        if (Selected is { } sel) { _capOn = sel.FpsCap is not null; if (sel.FpsCap is { } c) _cap = c; }
+        OnPropertyChanged(nameof(CapOn)); OnPropertyChanged(nameof(CapFps)); OnPropertyChanged(nameof(FpsCapAvailable));
+        OnPropertyChanged(nameof(CapEditable)); OnPropertyChanged(nameof(CapHint));
+        SaveCapCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(ShareCode)); OnPropertyChanged(nameof(Score)); OnPropertyChanged(nameof(ScoreText));
         BeforeAfterCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(BeforeAfterHint));

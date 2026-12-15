@@ -65,6 +65,38 @@ public sealed class TrayViewModel(ShellViewModel shell) : ObservableObject
 {
     public QuitChoice DefaultQuitChoice => QuitChoice.BackToFactory;
 
+    double? _gpuTemp, _cpuTemp;
+
+    /// <summary>Shown when you hover the tray icon: status plus live temperatures.</summary>
+    public string Tooltip
+    {
+        get
+        {
+            var t = $"Redline · {shell.Status}";
+            var temps = new List<string>();
+            if (_gpuTemp is { } g) temps.Add($"GPU {g:0}°C");
+            if (_cpuTemp is { } c) temps.Add($"CPU {c:0}°C");
+            if (temps.Count > 0) t += "\n" + string.Join(" · ", temps);
+            return t.Length > 127 ? t[..127] : t;   // Windows' limit
+        }
+    }
+
+    /// <summary>Show the GPU temperature as the tray icon itself (Settings).</summary>
+    public bool ShowTemperatureIcon => shell.State?.Settings.TrayTemperature == true;
+    public int? IconTemperature => ShowTemperatureIcon && _gpuTemp is { } g ? (int)Math.Round(g) : null;
+
+    /// <summary>Raised when the tooltip or icon number changes (at most when a whole degree changes).</summary>
+    public event Action? TemperatureChanged;
+
+    internal void OnTelemetry(TelemetryEvent e)
+    {
+        var g = e.Gpu?.TempC is { } gt && double.IsFinite(gt) ? Math.Round(gt) : (double?)null;
+        var c = e.Cpu?.PackageTempC is { } ct && double.IsFinite(ct) ? Math.Round(ct) : (double?)null;
+        if (g == _gpuTemp && c == _cpuTemp) return;
+        _gpuTemp = g; _cpuTemp = c;
+        TemperatureChanged?.Invoke();
+    }
+
     /// <summary>True when any card is running something other than factory settings.</summary>
     public bool IsTuned => shell.State?.Devices.Any(d => !d.Active.IsFactory) ?? false;
 
@@ -132,6 +164,7 @@ public sealed class TrayViewModel(ShellViewModel shell) : ObservableObject
         OnPropertyChanged(nameof(IsTuned));
         OnPropertyChanged(nameof(MenuItems));
         OnPropertyChanged(nameof(Hotkeys));
+        OnPropertyChanged(nameof(ShowTemperatureIcon));
         Changed?.Invoke();
     }
 }

@@ -22,6 +22,52 @@ public sealed class AutoTuneViewModel : ObservableObject
         _shell = shell;
         StartCommand = new AsyncRelayCommand(StartAsync, () => !Running && _shell.Device is { Caps.Ranges.Count: > 0 });
         CancelCommand = new AsyncRelayCommand(() => _shell.SendAsync(MessageTypes.CancelAutoTune, null), () => Running);
+        CheckCommand = new AsyncRelayCommand(CheckAsync, () => !Running && !Checking && CheckProfileId is not null && _shell.Tune.PendingToken is null);
+        CancelCheckCommand = new AsyncRelayCommand(() => _shell.SendAsync(MessageTypes.CancelStabilityCheck, null), () => Checking);
+    }
+
+    // ---- stability check: re-test a saved profile (e.g. after a driver update) without a full auto-tune ----
+    bool _checking;
+    string? _checkProfile;
+    int _checkMinutes = 10;
+    double _checkFraction;
+    string _checkLabel = "", _checkResult = "";
+
+    public AsyncRelayCommand CheckCommand { get; }
+    public AsyncRelayCommand CancelCheckCommand { get; }
+    public IReadOnlyList<int> CheckLengths { get; } = [5, 10, 20, 30];
+    public ObservableCollection<ProfileChoice> CheckProfiles { get; } = new();
+    public string? CheckProfileId { get => _checkProfile; set { if (SetProperty(ref _checkProfile, value)) CheckCommand.NotifyCanExecuteChanged(); } }
+    public int CheckMinutes { get => _checkMinutes; set => SetProperty(ref _checkMinutes, Math.Clamp(value, 1, 30)); }
+    public bool Checking { get => _checking; private set { if (SetProperty(ref _checking, value)) { CheckCommand.NotifyCanExecuteChanged(); CancelCheckCommand.NotifyCanExecuteChanged(); } } }
+    public double CheckFraction { get => _checkFraction; private set => SetProperty(ref _checkFraction, value); }
+    public string CheckLabel { get => _checkLabel; private set => SetProperty(ref _checkLabel, value); }
+    public string CheckResult { get => _checkResult; private set => SetProperty(ref _checkResult, value); }
+
+    /// <summary>Profiles that passed on an older graphics driver than the one installed now.</summary>
+    public IReadOnlyList<Profile> NeedRetest =>
+        _shell.State is { } s && _shell.Device?.DriverVersion is { Length: > 0 } drv ? s.Profiles.Where(p => p.NeedsRetest(drv)).ToList() : [];
+    public bool HasRetest => NeedRetest.Count > 0;
+    public string RetestText => NeedRetest is { Count: > 0 } r
+        ? $"Your graphics driver changed since {string.Join(" and ", r.Select(p => p.Name))} {(r.Count == 1 ? "was" : "were")} tested. A new driver can change what's stable, so run a quick stability check below before relying on {(r.Count == 1 ? "it" : "them")}."
+        : "";
+
+    async Task CheckAsync()
+    {
+        if (_shell.Device is not { } d || _checkProfile is null) return;
+        CheckResult = ""; CheckFraction = 0; CheckLabel = "Starting…";
+        if (await _shell.SendAsync(MessageTypes.StartStabilityCheck, new StabilityCheckRequest(d.Id, _checkProfile, _checkMinutes)) is not null) Checking = true;
+        else { CheckLabel = ""; CheckResult = _shell.LastError ?? ""; }
+    }
+
+    internal void OnCheckProgress(StabilityCheckProgressEvent e)
+    {
+        CheckFraction = e.Fraction;
+        CheckLabel = e.Label;
+        if (e.Result is not { } r) { Checking = true; return; }
+        Checking = false;
+        CheckLabel = "";
+        CheckResult = r.Message;
     }
 
     public AsyncRelayCommand StartCommand { get; }
@@ -59,6 +105,18 @@ public sealed class AutoTuneViewModel : ObservableObject
         OnPropertyChanged(nameof(MemoryOnlyAvailable));
         OnPropertyChanged(nameof(MemoryOnly));
         StartCommand.NotifyCanExecuteChanged();
+        CheckCommand.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(NeedRetest)); OnPropertyChanged(nameof(HasRetest)); OnPropertyChanged(nameof(RetestText));
+        if (_shell.State is { } s)
+        {
+            var keep = _checkProfile;
+            CheckProfiles.Clear();
+            foreach (var p in s.Profiles.Where(p => !p.Gpu.IsFactory)) CheckProfiles.Add(new ProfileChoice(p.Id, p.Name));
+            _checkProfile = CheckProfiles.Any(c => c.Id == keep) ? keep
+                : NeedRetest.FirstOrDefault()?.Id ?? CheckProfiles.FirstOrDefault()?.Id;
+            OnPropertyChanged(nameof(CheckProfileId));
+            CheckCommand.NotifyCanExecuteChanged();
+        }
     }
 
     async Task StartAsync()
