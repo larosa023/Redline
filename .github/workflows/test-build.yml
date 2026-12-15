@@ -1,0 +1,50 @@
+name: Test build
+# Builds an installer from a feature branch so it can be tried before release.
+# It is only uploaded as a workflow artifact: no tag, no GitHub release, nothing
+# the built-in updater can see. The version sorts above the last beta and below
+# any real release, so the next real release still updates over it.
+on:
+  push:
+    branches: ["feature/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Version
+        id: v
+        shell: bash
+        run: echo "version=0.9.1-test.${{ github.run_number }}" >> $GITHUB_OUTPUT
+      - name: Publish app
+        run: dotnet publish src/Redline.App/Redline.App.csproj -c Release -r win-x64 --self-contained -p:Version=${{ steps.v.outputs.version }} -p:Platform=x64 -p:PublishReadyToRun=true -o publish
+      - name: Publish helper
+        run: dotnet publish src/Redline.Helper/Redline.Helper.csproj -c Release -r win-x64 --self-contained -p:Version=${{ steps.v.outputs.version }} -p:PublishReadyToRun=true -o publish/helper
+      - name: Bundle PresentMon (FPS for the overlay)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url=$(gh api repos/GameTechDev/PresentMon/releases/latest --jq '.assets[] | select(.name | test("^PresentMon-.*-x64\\.exe$")) | .browser_download_url' | head -1)
+          echo "PresentMon: $url"
+          if [ -n "$url" ]; then curl -sSfL -o publish/helper/PresentMon.exe "$url"; fi
+      - name: Licenses
+        shell: bash
+        run: cp LICENSE THIRD-PARTY-NOTICES.md publish/
+      - name: Pack
+        run: |
+          dotnet tool install -g vpk --version 0.0.1298
+          vpk pack -u Redline -v ${{ steps.v.outputs.version }} -p publish -e Redline.exe -i src/Redline.App/Assets/redline.ico --packTitle Redline --packAuthors "Anthony LaRosa" -o Releases
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Redline-${{ steps.v.outputs.version }}-Setup
+          path: Releases/*Setup.exe
+          retention-days: 30
