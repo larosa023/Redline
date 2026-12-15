@@ -46,6 +46,8 @@ public sealed partial class Engine
                 MessageTypes.GetCheckup => GetCheckup(req),
                 MessageTypes.StartStabilityCheck => await StartStabilityCheckAsync(req),
                 MessageTypes.CancelStabilityCheck => CancelStabilityCheck(req),
+                MessageTypes.StartVramTest => StartVramTest(req),
+                MessageTypes.CancelVramTest => CancelVramTest(req),
                 _ => await ExtraAsync(req),
             };
         }

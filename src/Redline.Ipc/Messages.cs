@@ -111,3 +111,5 @@ public sealed record StabilityCheckRequest(string DeviceId, string ProfileId, in
 public enum StabilityOutcome { Passed, Failed, Cancelled, Interrupted }
 public sealed record StabilityCheckResult(StabilityOutcome Outcome, string Message);
 public sealed record StabilityCheckProgressEvent(string DeviceId, string ProfileId, double Fraction, string Label, StabilityCheckResult? Result);
+public sealed record VramTestRequest(string DeviceId, int Passes);
+public sealed record VramTestProgressEvent(string DeviceId, Redline.Core.Vram.VramTestProgress Progress, Redline.Core.Vram.VramTestResult? Result, string? Advice);

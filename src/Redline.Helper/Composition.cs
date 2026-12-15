@@ -31,7 +31,8 @@ public static class Composition
         return new Engine.Engine(new EngineOptions(dataDir, HelperVersion: Version), backends,
             new D3D11StressRunner(new GoldenStore(dataDir), forceWarp: demo), new PowrProfPowerPlan(), cpu, procs, signals,
             TimeProvider.System, PawnIoDetector.IsInstalled, extras: demo ? null : cpu, frames: frames,
-            system: demo ? null : new WindowsSystemFacts());
+            system: demo ? null : new WindowsSystemFacts(),
+            vram: new D3D11VramTester(forceWarp: demo, maxMb: demo ? 256 : null));
     }
 
     static IEnumerable<IGpuBackend> RealBackends(List<IDisposable> owned)

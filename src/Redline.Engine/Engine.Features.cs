@@ -269,4 +269,45 @@ public sealed partial class Engine
             try { await t.WaitAsync(TimeSpan.FromSeconds(30)); } catch (Exception) { }
         }
     }
+
+    // ---------------- video memory scan ----------------
+
+    CancellationTokenSource? _vramCts;
+    public Task? VramTask { get; private set; }
+
+    IpcMessage StartVramTest(IpcMessage req)
+    {
+        var r = Need<VramTestRequest>(req);
+        var s = SlotFor(r.DeviceId);
+        if (_vram is null) throw new NotSupportedException("The video memory test isn't available here.");
+        if (Busy) throw new InvalidOperationException("Another test is running.");
+        if (r.Passes is < Core.Vram.VramAdvice.MinPasses or > Core.Vram.VramAdvice.MaxPasses)
+            throw new ArgumentException($"Choose {Core.Vram.VramAdvice.MinPasses}–{Core.Vram.VramAdvice.MaxPasses} passes.");
+        var cts = _vramCts = new CancellationTokenSource();
+        var memOffset = s.Active.MemoryOffsetMhz;
+        var progress = new VramProgress(p => Emit(MessageTypes.VramTestProgress, new VramTestProgressEvent(s.Dev.Id, p, null, null)));
+        VramTask = Task.Run(async () =>
+        {
+            Core.Vram.VramTestResult res;
+            try { res = await _vram.RunAsync(s.Dev, r.Passes, progress, cts.Token); }
+            catch (Exception e) when (e is not OperationCanceledException) { res = new(false, 0, 0, 0, false, e.Message); }
+            catch (OperationCanceledException) { res = new(false, 0, 0, 0, false, null); }
+            if (res.DriverReset) OnDriverReset(s.Dev.Id);   // same recovery as any driver reset: back to factory
+            Emit(MessageTypes.VramTestProgress, new VramTestProgressEvent(s.Dev.Id, new Core.Vram.VramTestProgress(1, "Done"), res,
+                Core.Vram.VramAdvice.For(res, memOffset)));
+        });
+        Track(VramTask);
+        return IpcMessage.OkFor(req.Id);
+    }
+
+    IpcMessage CancelVramTest(IpcMessage req)
+    {
+        _vramCts?.Cancel();
+        return IpcMessage.OkFor(req.Id);
+    }
+
+    sealed class VramProgress(Action<Core.Vram.VramTestProgress> a) : IProgress<Core.Vram.VramTestProgress>
+    {
+        public void Report(Core.Vram.VramTestProgress v) => a(v);
+    }
 }

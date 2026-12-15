@@ -54,10 +54,10 @@ public sealed class EngineFixture : IAsyncDisposable
 
     public void SaveSettings(AppSettings s) => new JsonStore<AppSettings>(Path.Combine(DataDir, "settings.json"), () => new AppSettings()).Save(s);
 
-    public async Task<Engine> StartAsync(IGpuExtraSensors? extras = null, IFrameSource? frames = null)
+    public async Task<Engine> StartAsync(IGpuExtraSensors? extras = null, IFrameSource? frames = null, Core.Vram.IVramTester? vram = null)
     {
         Engine = new Engine(new EngineOptions(DataDir), [new SimGpuBackend(Gpu)], Stress, Plan, new FakeCpu(),
-            Procs, Signals, Time, extras: extras, frames: frames);
+            Procs, Signals, Time, extras: extras, frames: frames, vram: vram);
         Engine.Event += m => { lock (Events) Events.Add(m); };
         await Engine.StartAsync(default);
         return Engine;

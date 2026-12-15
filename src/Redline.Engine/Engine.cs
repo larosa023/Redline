@@ -100,14 +100,15 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
     readonly IGpuExtraSensors? _extras;
     readonly IFrameSource? _frames;
     readonly ISystemFacts? _system;
+    readonly Core.Vram.IVramTester? _vram;
     readonly StatsHistory _statsHistory;
     (DateTimeOffset At, double Fps)? _lastFps;
 
     public Engine(EngineOptions o, IEnumerable<IGpuBackend> backends, IStressRunner stress, IPowerPlan plan, ICpuMonitor cpu,
         IProcessWatcher procs, IStabilitySignals signals, TimeProvider time, Func<bool>? pawnIoInstalled = null,
-        IGpuExtraSensors? extras = null, IFrameSource? frames = null, ISystemFacts? system = null)
+        IGpuExtraSensors? extras = null, IFrameSource? frames = null, ISystemFacts? system = null, Core.Vram.IVramTester? vram = null)
     {
-        _system = system;
+        _system = system; _vram = vram;
         _o = o; _backends = backends; _stress = stress; _cpu = cpu; _procs = procs; _signals = signals; _time = time;
         _extras = extras; _frames = frames;
         _statsHistory = new StatsHistory(time);
@@ -131,7 +132,8 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
     public Task? AutoTuneTask { get; private set; }
     public Task? BeforeAfterTask { get; private set; }
 
-    bool Busy => AutoTuneTask is { IsCompleted: false } || BeforeAfterTask is { IsCompleted: false } || StabilityTask is { IsCompleted: false };
+    bool Busy => AutoTuneTask is { IsCompleted: false } || BeforeAfterTask is { IsCompleted: false } || StabilityTask is { IsCompleted: false }
+        || VramTask is { IsCompleted: false };
 
     void OnFrames(string process, IReadOnlyList<double> frameTimesMs)
     {
@@ -275,6 +277,8 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
         try { if (BeforeAfterTask is { } b) await b; } catch (Exception) { }
         _stabilityCts?.Cancel();
         try { if (StabilityTask is { } st) await st; } catch (Exception) { }
+        _vramCts?.Cancel();
+        try { if (VramTask is { } vt) await vt; } catch (Exception) { }
         await IdleAsync();
     }
 

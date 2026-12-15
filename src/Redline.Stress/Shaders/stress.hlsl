@@ -72,3 +72,30 @@ void StreamVerify(uint3 id : SV_DispatchThreadID)
     if (i >= N) return;
     if (any(Dst[i] != (Pattern(i) ^ Seed))) InterlockedAdd(Result[1], 1u);
 }
+
+// Video memory scan: fill a chunk with a pattern, read it back later. Iter selects the pattern.
+uint VramPattern(uint i, uint mode)
+{
+    uint a = i ^ Seed;
+    if (mode == 0) return a;                                        // own address
+    if (mode == 1) return ((i & 1) ? 0xAAAAAAAAu : 0x55555555u) ^ (Seed & 0x0000FFFFu);   // checkerboard
+    if (mode == 2) return ~a;                                       // inverted address
+    a ^= a << 13; a ^= a >> 17; a ^= a << 5;                        // pseudo-random
+    return a * 1664525u + 1013904223u;
+}
+
+[numthreads(256, 1, 1)]
+void VramFill(uint3 id : SV_DispatchThreadID)
+{
+    uint i = id.y * RowWidth + id.x;
+    if (i >= N) return;
+    Data[i] = VramPattern(i, Iter);
+}
+
+[numthreads(256, 1, 1)]
+void VramCheck(uint3 id : SV_DispatchThreadID)
+{
+    uint i = id.y * RowWidth + id.x;
+    if (i >= N) return;
+    if (Data[i] != VramPattern(i, Iter)) InterlockedAdd(Result[1], 1u);
+}
