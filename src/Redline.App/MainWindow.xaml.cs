@@ -48,6 +48,7 @@ public sealed partial class MainWindow : Window
         _pages["Games"] = new GamesPage(Vm);
         _pages["Stats"] = new StatsPage(Vm);
         _pages["CPU"] = new CpuPage(Vm);
+        _pages["Checkup"] = new CheckupPage(Vm);
         _pages["Settings"] = new SettingsPage(Vm);
         foreach (var name in _pages.Keys) AddNav(name);
         Navigate("Home");
@@ -61,7 +62,18 @@ public sealed partial class MainWindow : Window
         ThemeBrushes.Changed += () => { Root.RequestedTheme = ThemeBrushes.ElementTheme; UpdateNav(); BuildSwatches(); };
         Root.RequestedTheme = ThemeBrushes.ElementTheme;
         _overlay = new OverlayWindow();
-        Vm.Overlay.PropertyChanged += (_, _) => _overlay.Update(Vm.Overlay.Visible, Vm.Overlay.FpsText, Vm.Overlay.StatsText, Vm.Overlay.Corner);
+        Vm.Overlay.PropertyChanged += (_, _) => _overlay.Update(Vm.Overlay.Visible, Vm.Overlay.FpsText, Vm.Overlay.StatsText, Vm.Overlay.Corner, Vm.Overlay.Scale);
+        Vm.Checkup.ReadAppFacts = AppFactsReader.Read;
+        Vm.Recorder.OpenFolder = () =>
+        {
+            try
+            {
+                var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Redline", "Recordings");
+                Directory.CreateDirectory(folder);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+            }
+            catch (Exception) { }
+        };
         var overlayTimer = DispatcherQueue.CreateTimer();
         overlayTimer.Interval = TimeSpan.FromSeconds(1);
         overlayTimer.Tick += (_, _) => Vm.Overlay.Tick(DateTimeOffset.UtcNow);
@@ -72,6 +84,7 @@ public sealed partial class MainWindow : Window
         _tray.HotkeyPressed += id => _ = Vm.Tray.OnHotkeyAsync(id);
         _tray.QuitRequested += () => _ = QuitAsync();
         Vm.Tray.Changed += SyncTray;
+        Vm.Tray.TemperatureChanged += () => { _tray.SetTooltip(Vm.Tray.Tooltip); _tray.SetTemperature(Vm.Tray.IconTemperature); };
         AppWindow.Closing += (_, e) =>
         {
             // Spec §6.10: closing the window with a tune active keeps Redline in the tray.
@@ -99,7 +112,8 @@ public sealed partial class MainWindow : Window
     void SyncTray()
     {
         _tray.SetMenu(Vm.Tray.MenuItems);
-        _tray.SetTooltip($"Redline · {Vm.Status}");
+        _tray.SetTooltip(Vm.Tray.Tooltip);
+        _tray.SetTemperature(Vm.Tray.IconTemperature);
         var key = string.Join(";", Vm.Tray.Hotkeys.Select(b => b.ProfileId + "=" + b.Gesture));
         if (key == _hotkeysRegistered) return;
         _hotkeysRegistered = key;

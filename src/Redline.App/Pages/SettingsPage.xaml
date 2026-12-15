@@ -20,8 +20,28 @@
           <ComboBoxItem Content="Top left" Tag="TopLeft" /><ComboBoxItem Content="Top right" Tag="TopRight" />
           <ComboBoxItem Content="Bottom left" Tag="BottomLeft" /><ComboBoxItem Content="Bottom right" Tag="BottomRight" />
         </ComboBox>
+        <ComboBox x:Name="OverlaySize" Header="Overlay size" SelectionChanged="OnOverlaySize" MinWidth="200">
+          <ComboBoxItem Content="Small" Tag="Small" /><ComboBoxItem Content="Medium" Tag="Medium" /><ComboBoxItem Content="Large" Tag="Large" />
+        </ComboBox>
+        <StackPanel Spacing="4">
+          <TextBlock Text="Show in the overlay" Foreground="{StaticResource RlText}" />
+          <VariableSizedWrapGrid x:Name="OverlayItems" Orientation="Horizontal" ItemWidth="200" ItemHeight="36" />
+        </StackPanel>
         <TextBlock Text="The overlay shows over borderless and windowed games. Some exclusive-fullscreen games hide it. It never touches the game itself, so it's safe with anti-cheat."
                    Foreground="{StaticResource RlMuted}" TextWrapping="Wrap" FontSize="13" />
+        <ToggleSwitch x:Name="TrayTemp" Header="Show the GPU temperature as the tray icon" Toggled="OnTrayTemp" />
+        <StackPanel Spacing="8">
+          <TextBlock Text="Alerts" Foreground="{StaticResource RlText}" FontWeight="SemiBold" />
+          <TextBlock Text="Get a pop-up when a sensor crosses a line you pick and stays there for a few seconds. Alerts only tell you; they never change settings. Redline's own temperature limit keeps protecting your card either way."
+                     Foreground="{StaticResource RlMuted}" TextWrapping="Wrap" FontSize="13" />
+          <StackPanel x:Name="AlertRows" Spacing="8" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Content="Add alert" Command="{x:Bind Vm.Alerts.AddCommand}" />
+            <Button Content="Back to defaults" Command="{x:Bind Vm.Alerts.DefaultsCommand}" />
+            <Button Content="Save alerts" Command="{x:Bind Vm.Alerts.SaveCommand}" Background="{StaticResource RlAccent}" Foreground="{StaticResource RlOnAccent}" FontWeight="Bold" />
+          </StackPanel>
+          <TextBlock Text="{x:Bind Vm.Alerts.Error, Mode=OneWay}" Foreground="{StaticResource RlAccent}" TextWrapping="Wrap" />
+        </StackPanel>
         <StackPanel Spacing="8">
           <TextBlock Text="Profile shortcuts" Foreground="{StaticResource RlText}" FontWeight="SemiBold" />
           <TextBlock Text="Click a profile's button, then press a shortcut like Ctrl+Alt+1. Works even in games. Esc cancels."

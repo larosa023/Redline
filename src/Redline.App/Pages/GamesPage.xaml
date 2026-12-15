@@ -19,7 +19,7 @@
         </Grid>
       </StackPanel>
     </Border>
-    <ItemsControl ItemsSource="{x:Bind Vm.Games.Rules}">
+    <ItemsControl ItemsSource="{x:Bind Vm.Games.Rules}" x:Name="RulesList">
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="vm:GameRuleItem">
           <Border Background="{StaticResource RlSurface}" BorderBrush="{StaticResource RlLine}" BorderThickness="1" CornerRadius="16" Padding="16,10" Margin="0,0,0,8">
@@ -33,5 +33,31 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+    <TextBlock Text="Real-game FPS" FontWeight="SemiBold" FontSize="18" Foreground="{StaticResource RlText}" Margin="0,8,0,0" />
+    <Border Background="{StaticResource RlSurface}" BorderBrush="{StaticResource RlLine}" BorderThickness="1" CornerRadius="22" Padding="24">
+      <StackPanel Spacing="12">
+        <ToggleSwitch Header="Measure my games' frame rate" OnContent="On" OffContent="Off" IsOn="{x:Bind Vm.Games.FpsTracking, Mode=TwoWay}" />
+        <TextBlock Text="While you play normally, Redline notes average FPS and 1% lows for each game, separately for each profile. After about a minute of play with a profile and at factory, you see the real difference here. It reads Windows' own frame timing and never touches the game, so it's safe with anti-cheat."
+                   Foreground="{StaticResource RlMuted}" FontSize="13" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Content="Refresh" Command="{x:Bind Vm.Games.RefreshFpsCommand}" CornerRadius="12" MinHeight="36" />
+          <Button Content="Clear results" Command="{x:Bind Vm.Games.ClearFpsCommand}" CornerRadius="12" MinHeight="36" />
+        </StackPanel>
+        <TextBlock Text="No games measured yet. Turn this on and play for a while with a profile and at factory."
+                   Foreground="{StaticResource RlMuted}" TextWrapping="Wrap" Visibility="{x:Bind Vm.Games.NoFpsResults, Mode=OneWay}" />
+        <ItemsControl ItemsSource="{x:Bind Vm.Games.FpsResults}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:GameFpsItem">
+              <Border Background="{StaticResource RlSurface2}" CornerRadius="14" Padding="14,10" Margin="0,0,0,6">
+                <StackPanel Spacing="2">
+                  <TextBlock Foreground="{StaticResource RlText}" FontWeight="SemiBold"><Run Text="{x:Bind Game}" /><Run Text=" · " /><Run Text="{x:Bind ProfileName}" /></TextBlock>
+                  <TextBlock Text="{x:Bind Result}" Foreground="{StaticResource RlMuted}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
   </StackPanel>
 </UserControl>

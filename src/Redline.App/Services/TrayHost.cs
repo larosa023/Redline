@@ -13,7 +13,9 @@ public sealed class TrayHost : IDisposable
     const int IdOpen = 1, IdQuit = 2, IdProfileBase = 1000;
 
     readonly WndProc _proc;
-    readonly nint _hwnd, _icon;
+    readonly nint _hwnd, _baseIcon;
+    nint _icon, _numberIcon;
+    int? _shownTemp;
     readonly uint _taskbarCreated;
     readonly Dictionary<int, string> _hotkeyProfiles = new();
     IReadOnlyList<TrayMenuItem> _items = [];
@@ -36,9 +38,51 @@ public sealed class TrayHost : IDisposable
         };
         RegisterClassExW(ref wc);
         _hwnd = CreateWindowExW(0, "RedlineTray", "Redline tray", 0x80000000 /* WS_POPUP */, 0, 0, 0, 0, 0, 0, hInst, 0);
-        _icon = LoadImageW(0, iconPath, 1 /* IMAGE_ICON */, GetSystemMetrics(49), GetSystemMetrics(50), 0x10 /* LR_LOADFROMFILE */);
+        _icon = _baseIcon = LoadImageW(0, iconPath, 1 /* IMAGE_ICON */, GetSystemMetrics(49), GetSystemMetrics(50), 0x10 /* LR_LOADFROMFILE */);
         _taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
         AddIcon();
+    }
+
+    /// <summary>Shows a temperature number as the tray icon, or the normal Redline icon with null.</summary>
+    public void SetTemperature(int? temp)
+    {
+        if (temp == _shownTemp) return;
+        _shownTemp = temp;
+        var old = _numberIcon;
+        try { _numberIcon = temp is { } t ? NumberIcon(Math.Clamp(t, 0, 199)) : 0; } catch (Exception) { _numberIcon = 0; }
+        _icon = _numberIcon != 0 ? _numberIcon : _baseIcon;
+        if (_added) { var d = Data(NIF_ICON); Shell_NotifyIconW(NIM_MODIFY, ref d); }
+        if (old != 0) DestroyIcon(old);
+    }
+
+    static nint NumberIcon(int value)
+    {
+        var size = GetSystemMetrics(49);
+        if (size <= 0) size = 16;
+        var screen = GetDC(0);
+        var dc = CreateCompatibleDC(screen);
+        var color = CreateCompatibleBitmap(screen, size, size);
+        var mask = CreateBitmap(size, size, 1, 1, 0);
+        ReleaseDC(0, screen);
+        var text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var font = CreateFontW(-(int)Math.Round(size * (text.Length > 2 ? 0.55 : 0.78)), 0, 0, 0, 700, 0, 0, 0, 0, 0, 0, 5, 0, "Segoe UI");
+        var prev = SelectObject(dc, mask);
+        PatBlt(dc, 0, 0, size, size, 0x00000042 /* BLACKNESS: whole icon opaque */);
+        SelectObject(dc, color);
+        var rc = new RECT { Right = size, Bottom = size };
+        var bg = CreateSolidBrush(0x2D1EE0);   // Redline red (COLORREF is BGR)
+        FillRect(dc, ref rc, bg);
+        DeleteObject(bg);
+        SetBkMode(dc, 1);
+        SetTextColor(dc, 0xFFFFFF);
+        var oldFont = SelectObject(dc, font);
+        DrawTextW(dc, text, -1, ref rc, 0x1 | 0x4 | 0x20 /* centre, middle, single line */);
+        SelectObject(dc, oldFont);
+        SelectObject(dc, prev);
+        var info = new ICONINFO { fIcon = true, hbmMask = mask, hbmColor = color };
+        var icon = CreateIconIndirect(ref info);
+        DeleteObject(font); DeleteObject(color); DeleteObject(mask); DeleteDC(dc);
+        return icon;
     }
 
     public void SetTooltip(string tip)
@@ -130,7 +174,8 @@ public sealed class TrayHost : IDisposable
         _disposed = true;
         foreach (var id in _hotkeyProfiles.Keys) UnregisterHotKey(_hwnd, id);
         if (_added) { var d = Data(0); Shell_NotifyIconW(NIM_DELETE, ref d); }
-        if (_icon != 0) DestroyIcon(_icon);
+        if (_baseIcon != 0) DestroyIcon(_baseIcon);
+        if (_numberIcon != 0) DestroyIcon(_numberIcon);
         if (_hwnd != 0) DestroyWindow(_hwnd);
     }
 
@@ -159,6 +204,25 @@ public sealed class TrayHost : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct ICONINFO { [MarshalAs(UnmanagedType.Bool)] public bool fIcon; public int xHotspot, yHotspot; public nint hbmMask, hbmColor; }
+
+    [DllImport("user32.dll")] static extern nint GetDC(nint hwnd);
+    [DllImport("user32.dll")] static extern int ReleaseDC(nint hwnd, nint dc);
+    [DllImport("user32.dll")] static extern int FillRect(nint hdc, ref RECT rc, nint brush);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int DrawTextW(nint hdc, string text, int len, ref RECT rc, uint fmt);
+    [DllImport("user32.dll")] static extern nint CreateIconIndirect(ref ICONINFO info);
+    [DllImport("gdi32.dll")] static extern nint CreateCompatibleDC(nint dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(nint dc);
+    [DllImport("gdi32.dll")] static extern nint CreateCompatibleBitmap(nint dc, int w, int h);
+    [DllImport("gdi32.dll")] static extern nint CreateBitmap(int w, int h, uint planes, uint bpp, nint bits);
+    [DllImport("gdi32.dll")] static extern bool PatBlt(nint dc, int x, int y, int w, int h, uint rop);
+    [DllImport("gdi32.dll")] static extern nint CreateSolidBrush(uint color);
+    [DllImport("gdi32.dll")] static extern int SetBkMode(nint hdc, int mode);
+    [DllImport("gdi32.dll")] static extern uint SetTextColor(nint hdc, uint color);
+    [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] static extern nint CreateFontW(int h, int w, int esc, int orient, int weight, uint italic, uint underline, uint strike, uint charset, uint outPrec, uint clipPrec, uint quality, uint pitch, string face);
+    [DllImport("gdi32.dll")] static extern nint SelectObject(nint hdc, nint obj);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(nint obj);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern bool Shell_NotifyIconW(uint msg, ref NOTIFYICONDATAW data);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern ushort RegisterClassExW(ref WNDCLASSEXW wc);

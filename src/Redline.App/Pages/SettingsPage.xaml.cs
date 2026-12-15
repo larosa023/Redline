@@ -11,6 +11,7 @@ namespace Redline.App.Pages;
 public sealed partial class SettingsPage : UserControl
 {
     readonly ShellViewModel _vm;
+    public ShellViewModel Vm => _vm;
     bool _loading;
     string? _capturing;
 
@@ -19,7 +20,9 @@ public sealed partial class SettingsPage : UserControl
         _vm = vm;
         InitializeComponent();
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ShellViewModel.State)) Load(); };
+        vm.Alerts.Rules.CollectionChanged += (_, _) => BuildAlerts();
         Load();
+        BuildAlerts();
     }
 
     void Load()
@@ -41,6 +44,9 @@ public sealed partial class SettingsPage : UserControl
         Rate.Value = (double)s.Settings.ElectricityRatePerKwh;
         Overlay.IsOn = s.Settings.OverlayEnabled;
         Corner.SelectedItem = Corner.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == s.Settings.OverlayCorner);
+        OverlaySize.SelectedItem = OverlaySize.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == s.Settings.OverlaySize);
+        TrayTemp.IsOn = s.Settings.TrayTemperature;
+        BuildOverlayItems();
         Version.Text = $"Redline {typeof(SettingsPage).Assembly.GetName().Version?.ToString(3)} · Helper {s.HelperVersion}";
         if (_capturing is null) BuildShortcuts();
         _loading = false;
@@ -164,6 +170,70 @@ public sealed partial class SettingsPage : UserControl
     {
         if (_loading || Corner.SelectedItem is not ComboBoxItem { Tag: string c }) return;
         await _vm.UpdateSettingsAsync(s => s with { OverlayCorner = c });
+    }
+
+    void BuildOverlayItems()
+    {
+        OverlayItems.Children.Clear();
+        foreach (var item in OverlayViewModel.AllItems)
+        {
+            var key = item.Key;
+            var cb = new CheckBox { Content = item.Label, IsChecked = _vm.Overlay.Shows(key) };
+            cb.Click += async (_, _) => await _vm.Overlay.SetItemAsync(key, cb.IsChecked == true);
+            OverlayItems.Children.Add(cb);
+        }
+    }
+
+    async void OnOverlaySize(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || OverlaySize.SelectedItem is not ComboBoxItem { Tag: string size }) return;
+        await _vm.UpdateSettingsAsync(s => s with { OverlaySize = size });
+    }
+
+    async void OnTrayTemp(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var on = TrayTemp.IsOn;
+        await _vm.UpdateSettingsAsync(s => s with { TrayTemperature = on });
+    }
+
+    /// <summary>One row per alert: sensor, above/below, value, how long, on/off, remove.</summary>
+    void BuildAlerts()
+    {
+        AlertRows.Children.Clear();
+        foreach (var r in _vm.Alerts.Rules)
+        {
+            var rule = r;
+            var row = new Grid { ColumnSpacing = 8 };
+            foreach (var w in new[] { 210.0, 100, 110, 120, 0, 0 })
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = w > 0 ? new GridLength(w) : GridLength.Auto });
+            var sensor = new ComboBox { ItemsSource = AlertsViewModel.Sensors, DisplayMemberPath = "Name", HorizontalAlignment = HorizontalAlignment.Stretch };
+            sensor.SelectedItem = AlertsViewModel.Sensors.FirstOrDefault(x => x.Sensor == rule.Sensor);
+            sensor.SelectionChanged += (_, _) => { if (sensor.SelectedItem is SensorChoice c) rule.Sensor = c.Sensor; };
+            var when = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+            when.Items.Add("above"); when.Items.Add("below");
+            when.SelectedIndex = rule.Above ? 0 : 1;
+            when.SelectionChanged += (_, _) => rule.Above = when.SelectedIndex == 0;
+            var value = new NumberBox { Value = rule.Threshold, SmallChange = 1, PlaceholderText = rule.Unit };
+            value.ValueChanged += (_, e) => rule.Threshold = e.NewValue;
+            var secs = new NumberBox { Value = rule.ForSeconds, Minimum = 1, Maximum = 3600, SmallChange = 1, PlaceholderText = "seconds" };
+            secs.ValueChanged += (_, e) => rule.ForSeconds = e.NewValue;
+            var on = new ToggleSwitch { IsOn = rule.Enabled, OnContent = "On", OffContent = "Off", MinWidth = 0 };
+            on.Toggled += (_, _) => rule.Enabled = on.IsOn;
+            var remove = new Button { Content = "Remove" };
+            remove.Click += (_, _) => rule.RemoveCommand.Execute(null);
+            var unit = new TextBlock { Text = rule.Unit + " for", VerticalAlignment = VerticalAlignment.Center, Foreground = ThemeBrushes.Muted };
+            rule.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AlertRuleViewModel.Unit)) unit.Text = rule.Unit + " for"; };
+            var valueCell = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            valueCell.Children.Add(value);
+            valueCell.Children.Add(unit);
+            var secsCell = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            secsCell.Children.Add(secs);
+            secsCell.Children.Add(new TextBlock { Text = "s", VerticalAlignment = VerticalAlignment.Center, Foreground = ThemeBrushes.Muted });
+            UIElement[] cells = [sensor, when, valueCell, secsCell, on, remove];
+            for (var i = 0; i < cells.Length; i++) { Grid.SetColumn((FrameworkElement)cells[i], i); row.Children.Add(cells[i]); }
+            AlertRows.Children.Add(row);
+        }
     }
 
     async void OnReport(object sender, RoutedEventArgs e)

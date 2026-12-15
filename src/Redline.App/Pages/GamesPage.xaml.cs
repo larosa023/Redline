@@ -15,6 +15,7 @@ public sealed partial class GamesPage : UserControl
         ProfilePick.ItemsSource = vm.Games.Profiles;
         vm.Games.Profiles.CollectionChanged += (_, _) => SelectProfile();
         SelectProfile();
+        Loaded += async (_, _) => await vm.Games.RefreshFpsAsync();
     }
 
     void SelectProfile() => ProfilePick.SelectedItem = Vm.Games.Profiles.FirstOrDefault(p => p.Id == Vm.Games.NewProfileId);

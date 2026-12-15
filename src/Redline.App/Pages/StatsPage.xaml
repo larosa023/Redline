@@ -11,6 +11,20 @@
         <Button x:Name="R24" Content="24 hours" Click="OnRange" Tag="2" CornerRadius="999" MinHeight="36" Padding="14,6" />
       </StackPanel>
     </Grid>
+    <Border Background="{StaticResource RlSurface}" BorderBrush="{StaticResource RlLine}" BorderThickness="1" CornerRadius="22" Padding="20" MaxWidth="820" HorizontalAlignment="Left">
+      <StackPanel Spacing="10">
+        <TextBlock Text="Record to a file" FontWeight="SemiBold" Foreground="{StaticResource RlText}" />
+        <TextBlock Text="Saves every sensor once a second to a CSV file in Documents\Redline\Recordings, which opens in Excel or Google Sheets. Stops by itself after 24 hours."
+                   Foreground="{StaticResource RlMuted}" FontSize="13" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button x:Name="RecStart" Content="Start recording" Click="OnRecStart" CornerRadius="12" MinHeight="36" />
+          <Button x:Name="RecStop" Content="Stop" Click="OnRecStop" CornerRadius="12" MinHeight="36" />
+          <Button Content="Open folder" Click="OnRecFolder" CornerRadius="12" MinHeight="36" />
+          <TextBlock x:Name="RecStatus" VerticalAlignment="Center" Foreground="{StaticResource RlText}" />
+        </StackPanel>
+        <TextBlock x:Name="RecMessage" Foreground="{StaticResource RlMuted}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
     <TextBlock x:Name="Empty" Text="Collecting readings… graphs appear after a few seconds." Foreground="{StaticResource RlMuted}" />
     <VariableSizedWrapGrid x:Name="Cards" Orientation="Horizontal" ItemWidth="380" ItemHeight="200" />
   </StackPanel>

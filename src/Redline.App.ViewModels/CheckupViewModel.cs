@@ -23,7 +23,7 @@ public sealed class CheckupViewModel : ObservableObject
     string _summary = "", _vramLabel = "", _vramResult = "";
     double _vramFraction;
     bool _vramRunning;
-    int _passes = 2;
+    double _passes = 2;
 
     public CheckupViewModel(ShellViewModel shell)
     {
@@ -40,7 +40,7 @@ public sealed class CheckupViewModel : ObservableObject
     public AsyncRelayCommand CancelVramCommand { get; }
     public string Summary { get => _summary; private set => SetProperty(ref _summary, value); }
 
-    public int VramPasses { get => _passes; set => SetProperty(ref _passes, Math.Clamp(value, Core.Vram.VramAdvice.MinPasses, 5)); }
+    public double VramPasses { get => _passes; set => SetProperty(ref _passes, Math.Clamp(Math.Round(double.IsFinite(value) ? value : 2), Core.Vram.VramAdvice.MinPasses, 5)); }
     public bool VramRunning { get => _vramRunning; private set { if (SetProperty(ref _vramRunning, value)) { StartVramCommand.NotifyCanExecuteChanged(); CancelVramCommand.NotifyCanExecuteChanged(); } } }
     public double VramFraction { get => _vramFraction; private set => SetProperty(ref _vramFraction, value); }
     public string VramLabel { get => _vramLabel; private set => SetProperty(ref _vramLabel, value); }
@@ -66,7 +66,7 @@ public sealed class CheckupViewModel : ObservableObject
     {
         if (_shell.Device is not { } d) return;
         VramResult = ""; VramFraction = 0; VramLabel = "Starting…";
-        if (await _shell.SendAsync(MessageTypes.StartVramTest, new VramTestRequest(d.Id, _passes)) is not null) VramRunning = true;
+        if (await _shell.SendAsync(MessageTypes.StartVramTest, new VramTestRequest(d.Id, (int)_passes)) is not null) VramRunning = true;
         else { VramLabel = ""; VramResult = _shell.LastError ?? ""; }
     }
 

@@ -8,7 +8,9 @@ namespace Redline.App.Services;
 /// </summary>
 public sealed class OverlayWindow : IDisposable
 {
-    const int W = 380, H = 64, Margin = 16;
+    const int BaseW = 380, BaseH = 64, Margin = 16;
+    int W = BaseW, H = BaseH;
+    double _scale = 1;
     readonly WndProc _proc;
     readonly nint _hwnd;
     string _line1 = "", _line2 = "";
@@ -29,10 +31,15 @@ public sealed class OverlayWindow : IDisposable
         SetLayeredWindowAttributes(_hwnd, 0, 215, LWA_ALPHA);
     }
 
-    public void Update(bool visible, string line1, string line2, string corner)
+    public void Update(bool visible, string line1, string line2, string corner, double scale = 1)
     {
         if (_disposed || _hwnd == 0) return;
         _line1 = line1; _line2 = line2;
+        _scale = Math.Clamp(scale, 0.6, 1.6);
+        // Wider when more items are shown, so nothing is cut off.
+        var longest = Math.Max(line1.Length * 12, line2.Length * 8) + 30;
+        W = (int)(Math.Clamp(longest, BaseW, 760) * _scale);
+        H = (int)(BaseH * _scale);
         if (!visible) { ShowWindow(_hwnd, SW_HIDE); return; }
         int sw = GetSystemMetrics(0), sh = GetSystemMetrics(1);
         var x = corner.EndsWith("Right", StringComparison.Ordinal) ? sw - W - Margin : Margin;
@@ -51,15 +58,15 @@ public sealed class OverlayWindow : IDisposable
             FillRect(hdc, ref rc, bg);
             DeleteObject(bg);
             SetBkMode(hdc, 1);
-            var big = CreateFontW(-22, 0, 0, 0, 700, 0, 0, 0, 0, 0, 0, 5, 0, "Segoe UI");
-            var small = CreateFontW(-15, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, 5, 0, "Segoe UI");
+            var big = CreateFontW(-(int)(22 * _scale), 0, 0, 0, 700, 0, 0, 0, 0, 0, 0, 5, 0, "Segoe UI");
+            var small = CreateFontW(-(int)(15 * _scale), 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, 5, 0, "Segoe UI");
             var old = SelectObject(hdc, big);
             SetTextColor(hdc, 0xFFFFFF);
-            var r1 = new RECT { Left = 14, Top = 6, Right = W - 10, Bottom = 34 };
+            var r1 = new RECT { Left = 14, Top = (int)(6 * _scale), Right = W - 10, Bottom = (int)(34 * _scale) };
             DrawTextW(hdc, _line1.Length > 0 ? _line1 : "Redline", -1, ref r1, 0x20);
             SelectObject(hdc, small);
             SetTextColor(hdc, 0xC8C8D0);
-            var r2 = new RECT { Left = 14, Top = 36, Right = W - 10, Bottom = H - 4 };
+            var r2 = new RECT { Left = 14, Top = (int)(36 * _scale), Right = W - 10, Bottom = H - 4 };
             DrawTextW(hdc, _line2, -1, ref r2, 0x20);
             SelectObject(hdc, old);
             DeleteObject(big); DeleteObject(small);

@@ -183,6 +183,17 @@
             <Button Content="Import" Command="{x:Bind Vm.Tools.ImportCommand}" CornerRadius="12" MinHeight="36" />
           </StackPanel>
         </Grid>
+        <StackPanel Spacing="8">
+          <TextBlock Text="Frame rate cap" FontWeight="SemiBold" Foreground="{StaticResource RlText}" />
+          <StackPanel Orientation="Horizontal" Spacing="12" Visibility="{x:Bind Vm.Tools.CapEditable, Mode=OneWay}">
+            <ToggleSwitch OnContent="Cap games at" OffContent="No cap from this profile" IsOn="{x:Bind Vm.Tools.CapOn, Mode=TwoWay}" VerticalAlignment="Center" />
+            <NumberBox Value="{x:Bind Vm.Tools.CapFps, Mode=TwoWay}" Minimum="20" Maximum="1000" SmallChange="1" LargeChange="10"
+                       SpinButtonPlacementMode="Inline" MinWidth="140" VerticalAlignment="Center" IsEnabled="{x:Bind Vm.Tools.CapOn, Mode=OneWay}" />
+            <TextBlock Text="FPS" VerticalAlignment="Center" Foreground="{StaticResource RlMuted}" />
+            <Button Content="Save" Command="{x:Bind Vm.Tools.SaveCapCommand}" CornerRadius="12" MinHeight="36" />
+          </StackPanel>
+          <TextBlock Text="{x:Bind Vm.Tools.CapHint, Mode=OneWay}" Foreground="{StaticResource RlMuted}" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
         <TextBlock Text="{x:Bind Vm.Tools.Message, Mode=OneWay}" Foreground="{StaticResource RlText}" TextWrapping="Wrap" />
       </StackPanel>
     </Border>

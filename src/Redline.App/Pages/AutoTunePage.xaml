@@ -8,6 +8,8 @@
     <TextBlock Text="Auto-tune" FontFamily="{StaticResource RlDisplay}" FontSize="32" FontWeight="SemiBold" Foreground="{StaticResource RlText}" />
     <TextBlock Text="Redline raises or lowers settings a little at a time and checks every step for errors. If anything goes wrong, it steps back. You can keep using your PC, but skip games until it's done."
                Foreground="{StaticResource RlMuted}" TextWrapping="Wrap" FontSize="14" />
+    <InfoBar Severity="Warning" IsOpen="True" IsClosable="False" Title="Graphics driver updated"
+             Message="{x:Bind Vm.AutoTune.RetestText, Mode=OneWay}" Visibility="{x:Bind Vm.AutoTune.HasRetest, Mode=OneWay}" />
     <Border Background="{StaticResource RlSurface}" BorderBrush="{StaticResource RlLine}" BorderThickness="1" CornerRadius="22" Padding="24">
       <StackPanel Spacing="16">
         <RadioButtons x:Name="ModePicker" Header="What do you want?" SelectionChanged="OnModeChanged">
@@ -41,6 +43,27 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+      </StackPanel>
+    </Border>
+    <TextBlock Text="Stability check" FontWeight="SemiBold" FontSize="18" Foreground="{StaticResource RlText}" Margin="0,8,0,0" />
+    <Border Background="{StaticResource RlSurface}" BorderBrush="{StaticResource RlLine}" BorderThickness="1" CornerRadius="22" Padding="24">
+      <StackPanel Spacing="12">
+        <TextBlock Text="Re-test a saved profile without a full auto-tune, for example after a driver update. Redline runs the profile under a heavy load and checks every result. If anything goes wrong, your previous settings come straight back and the profile is marked untested."
+                   Foreground="{StaticResource RlMuted}" FontSize="13" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <ComboBox x:Name="CheckProfile" Header="Profile" MinWidth="200" DisplayMemberPath="Name" SelectionChanged="OnCheckProfile" />
+          <ComboBox x:Name="CheckLength" Header="Length" MinWidth="140" SelectionChanged="OnCheckLength" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button Content="Run stability check" Command="{x:Bind Vm.AutoTune.CheckCommand}" MinHeight="40" Padding="20,8" CornerRadius="12"
+                  Background="{StaticResource RlAccent}" Foreground="{StaticResource RlOnAccent}" FontWeight="Bold" />
+          <Button Content="Stop" Command="{x:Bind Vm.AutoTune.CancelCheckCommand}" MinHeight="40" Padding="18,8" CornerRadius="12" />
+        </StackPanel>
+        <StackPanel Spacing="6" Visibility="{x:Bind Vm.AutoTune.Checking, Mode=OneWay}">
+          <ProgressBar Value="{x:Bind local:Fmt.Progress(Vm.AutoTune.CheckFraction), Mode=OneWay}" Maximum="100" Foreground="{StaticResource RlAccent}" />
+          <TextBlock Text="{x:Bind Vm.AutoTune.CheckLabel, Mode=OneWay}" Foreground="{StaticResource RlText}" />
+        </StackPanel>
+        <TextBlock Text="{x:Bind Vm.AutoTune.CheckResult, Mode=OneWay}" Foreground="{StaticResource RlText}" FontWeight="SemiBold" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
   </StackPanel>

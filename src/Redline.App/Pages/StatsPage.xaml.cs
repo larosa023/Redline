@@ -18,6 +18,8 @@ public sealed partial class StatsPage : UserControl
         _vm = vm;
         InitializeComponent();
         vm.Stats.Series.CollectionChanged += (_, _) => Render();
+        vm.Recorder.PropertyChanged += (_, _) => SyncRecorder();
+        SyncRecorder();
         Loaded += async (_, _) =>
         {
             await vm.Stats.RefreshAsync();
@@ -67,4 +69,16 @@ public sealed partial class StatsPage : UserControl
             });
         }
     }
+
+    void SyncRecorder()
+    {
+        RecStart.IsEnabled = !_vm.Recorder.Recording;
+        RecStop.IsEnabled = _vm.Recorder.Recording;
+        RecStatus.Text = _vm.Recorder.Status;
+        RecMessage.Text = _vm.Recorder.Message;
+    }
+
+    void OnRecStart(object sender, RoutedEventArgs e) => _vm.Recorder.StartCommand.Execute(null);
+    void OnRecStop(object sender, RoutedEventArgs e) => _vm.Recorder.StopCommand.Execute(null);
+    void OnRecFolder(object sender, RoutedEventArgs e) => _vm.Recorder.OpenFolder?.Invoke();
 }
