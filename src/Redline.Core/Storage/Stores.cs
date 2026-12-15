@@ -62,6 +62,13 @@ public sealed record Profile(string Id, string Name, string Icon, TuneSettings G
     bool StabilityTested, DateTimeOffset? TestedAt, BeforeAfter? Measured)
 {
     public const string SendItId = "send-it", WhisperId = "whisper", FactoryId = "factory";
+
+    /// <summary>Graphics driver version the stability test passed on. A different driver can change what's stable.</summary>
+    public string? TestedDriver { get; init; }
+
+    /// <summary>Tested, but on a different graphics driver than the one installed now.</summary>
+    public bool NeedsRetest(string currentDriver) =>
+        StabilityTested && TestedDriver is { Length: > 0 } d && currentDriver.Length > 0 && d != currentDriver;
 }
 
 /// <summary>Named profiles. "Factory" always exists and can't be changed or deleted.</summary>

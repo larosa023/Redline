@@ -50,4 +50,9 @@ public interface INvmlApi
     (ulong Used, ulong Total) Memory(nint h);
     /// <summary>nvmlDeviceGetCurrentClocksEventReasons (older drivers: ...ThrottleReasons) bitmask.</summary>
     ulong ClocksEventReasons(nint h);
+
+    /// <summary>Read-only PCIe link figures; null where the driver doesn't report them.</summary>
+    (int? CurGen, int? MaxGen, int? CurWidth, int? MaxWidth) PcieLink(nint h) => (null, null, null, null);
+    /// <summary>BAR1 aperture size in bytes (large = Resizable BAR on); null if unavailable.</summary>
+    ulong? Bar1TotalBytes(nint h) => null;
 }

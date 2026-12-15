@@ -43,6 +43,9 @@ public sealed partial class Engine
                 MessageTypes.RunBeforeAfter => StartBeforeAfter(req),
                 MessageTypes.GetGameFps => GetGameFps(req),
                 MessageTypes.ClearGameFps => ClearGameFps(req),
+                MessageTypes.GetCheckup => GetCheckup(req),
+                MessageTypes.StartStabilityCheck => await StartStabilityCheckAsync(req),
+                MessageTypes.CancelStabilityCheck => CancelStabilityCheck(req),
                 _ => await ExtraAsync(req),
             };
         }
@@ -171,6 +174,7 @@ public sealed partial class Engine
         var r = Need<StartAutoTuneRequest>(req);
         var s = SlotFor(r.DeviceId);
         if (AutoTuneTask is { IsCompleted: false }) throw new InvalidOperationException("Auto-tune is already running.");
+        if (StabilityTask is { IsCompleted: false }) throw new InvalidOperationException("A stability check is running. Wait for it or stop it first.");
         if (r.TargetProfileId == Profile.FactoryId) throw new InvalidOperationException("Choose a profile other than Factory.");
         if (s.Dev is IRequiresWaiver { WaiverAccepted: false }) throw new InvalidOperationException("Accept Intel's overclocking terms first.");
         var target = TryProfile(r.TargetProfileId) ?? throw new KeyNotFoundException($"No profile '{r.TargetProfileId}'.");
@@ -199,7 +203,7 @@ public sealed partial class Engine
                 if (result.Outcome == AutoTuneOutcome.Completed && !result.Best.IsFactory)
                 {
                     var measured = new Core.Stats.BeforeAfter(result.BaselineScore, result.FinalScore, 0, 0, result.BaselinePowerW, result.FinalPowerW, 0, 0);
-                    var updated = target with { Gpu = result.Best with { Fan = target.Gpu.Fan }, StabilityTested = true, TestedAt = _time.GetUtcNow(), Measured = measured };
+                    var updated = target with { Gpu = result.Best with { Fan = target.Gpu.Fan }, StabilityTested = true, TestedAt = _time.GetUtcNow(), Measured = measured, TestedDriver = s.Dev.DriverVersion };
                     _profiles.Update(updated);
                     await ApplyProfileLockedAsync(s, updated, "auto-tune result");
                     if (s == Primary) SetBaseProfile(updated.Id);
@@ -324,6 +328,7 @@ public sealed partial class Engine
         if (!Need<QuitRequest>(req).KeepTune)
         {
             _autoTuneCts?.Cancel();
+            _stabilityCts?.Cancel();
             await ResetAllLockedAsync("app quit");
             SetBaseProfile(Profile.FactoryId);
         }

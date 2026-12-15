@@ -170,7 +170,7 @@ public sealed partial class Engine
             var isGame = _settings.GameRules.Any(r => string.Equals(Path.GetFileName(r.ExeName), Path.GetFileName(exe), StringComparison.OrdinalIgnoreCase));
             if (isGame) _runningGames = Math.Max(0, _runningGames + (started ? 1 : -1));
             var id = started ? _switcher.OnProcessStarted(exe) : _switcher.OnProcessStopped(exe);
-            if (id is null || Primary is not { } p || AutoTuneTask is { IsCompleted: false }) return;
+            if (id is null || Primary is not { } p || AutoTuneTask is { IsCompleted: false } || StabilityTask is { IsCompleted: false }) return;
             if (TryProfile(id) is not { } prof) return;
             if (p.Dev is IRequiresWaiver { WaiverAccepted: false } && !prof.Gpu.IsFactory) return;
             await ApplyProfileLockedAsync(p, prof, started ? $"{exe} started" : $"{exe} closed");

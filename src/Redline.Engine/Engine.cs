@@ -33,6 +33,12 @@ public interface IFrameSource
     void SetEnabled(bool enabled);
 }
 
+/// <summary>Read-only facts about Windows and the PC for the Checkup page.</summary>
+public interface ISystemFacts
+{
+    Core.Checkup.SystemFacts Read();
+}
+
 public interface IStabilitySignals
 {
     /// <summary>Raised with a device id, or "*" when the driver reset affected all GPUs.</summary>
@@ -93,13 +99,15 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
 
     readonly IGpuExtraSensors? _extras;
     readonly IFrameSource? _frames;
+    readonly ISystemFacts? _system;
     readonly StatsHistory _statsHistory;
     (DateTimeOffset At, double Fps)? _lastFps;
 
     public Engine(EngineOptions o, IEnumerable<IGpuBackend> backends, IStressRunner stress, IPowerPlan plan, ICpuMonitor cpu,
         IProcessWatcher procs, IStabilitySignals signals, TimeProvider time, Func<bool>? pawnIoInstalled = null,
-        IGpuExtraSensors? extras = null, IFrameSource? frames = null)
+        IGpuExtraSensors? extras = null, IFrameSource? frames = null, ISystemFacts? system = null)
     {
+        _system = system;
         _o = o; _backends = backends; _stress = stress; _cpu = cpu; _procs = procs; _signals = signals; _time = time;
         _extras = extras; _frames = frames;
         _statsHistory = new StatsHistory(time);
@@ -123,7 +131,7 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
     public Task? AutoTuneTask { get; private set; }
     public Task? BeforeAfterTask { get; private set; }
 
-    bool Busy => AutoTuneTask is { IsCompleted: false } || BeforeAfterTask is { IsCompleted: false };
+    bool Busy => AutoTuneTask is { IsCompleted: false } || BeforeAfterTask is { IsCompleted: false } || StabilityTask is { IsCompleted: false };
 
     void OnFrames(string process, IReadOnlyList<double> frameTimesMs)
     {
@@ -184,8 +192,14 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
 
             TrimProfilesToSafety();
 
-            if (_settings.StartWithWindows && _settings.StartupProfileId is { } pid && TryProfile(pid) is { StabilityTested: true })
-                _startupTimer = _time.CreateTimer(_ => Track(StartupApplyAsync(pid)), null, _o.StartupDelay, Timeout.InfiniteTimeSpan);
+            StampDriverOnOldProfiles();
+            if (_settings.StartWithWindows && _settings.StartupProfileId is { } pid && TryProfile(pid) is { StabilityTested: true } sp)
+            {
+                if (Primary is { } pr && sp.NeedsRetest(pr.Dev.DriverVersion))
+                    _driverChangedSkip = (sp.Name, sp.TestedDriver!, pr.Dev.DriverVersion);
+                else
+                    _startupTimer = _time.CreateTimer(_ => Track(StartupApplyAsync(pid)), null, _o.StartupDelay, Timeout.InfiniteTimeSpan);
+            }
 
             _procs.Started += OnGameStarted;
             _procs.Stopped += OnGameStopped;
@@ -196,6 +210,8 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
         finally { _gate.Release(); }
         foreach (var (vendor, error) in found.Errors)
             Toast($"Couldn't read your {vendor} graphics card", $"Monitoring and tuning for it are unavailable: {error}", "warning");
+        if (_driverChangedSkip is { } dc)
+            Toast("Graphics driver updated", $"Your driver changed from {dc.Old} to {dc.New}, so Redline didn't turn on {dc.Profile} at startup. Run a quick stability check on it from Auto-tune first.", "warning");
         if (_lastStartup == StartupDecision.RecoverToFactory)
             Toast("Back to factory settings", "Your PC didn't shut down cleanly while a tune was active, so Redline restored factory settings. Reapply your profile when you're ready.", "warning");
     }
@@ -223,7 +239,7 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
         await _gate.WaitAsync();
         try
         {
-            if (Primary is { } p && TryProfile(profileId) is { StabilityTested: true } prof) await ApplyProfileLockedAsync(p, prof, "start with Windows");
+            if (Primary is { } p && TryProfile(profileId) is { StabilityTested: true } prof && !prof.NeedsRetest(p.Dev.DriverVersion)) await ApplyProfileLockedAsync(p, prof, "start with Windows");
         }
         finally { _gate.Release(); }
     }
@@ -232,8 +248,9 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
     public async Task StopAsync(bool keepTune)
     {
         // Let a running auto-tune step back to its last passing settings before the process exits,
-        // instead of leaving the untested step on the card.
+        // instead of leaving the untested step on the card. A stability check puts the previous settings back.
         await StopAutoTuneStepsAsync();
+        await StopStabilityCheckAsync();
         await _gate.WaitAsync();
         try
         {
@@ -256,6 +273,8 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
         SaveGameFps();
         try { if (AutoTuneTask is { } t) await t; } catch (OperationCanceledException) { }
         try { if (BeforeAfterTask is { } b) await b; } catch (Exception) { }
+        _stabilityCts?.Cancel();
+        try { if (StabilityTask is { } st) await st; } catch (Exception) { }
         await IdleAsync();
     }
 

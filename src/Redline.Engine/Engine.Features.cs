@@ -2,6 +2,7 @@ using System.Text.Json;
 using Redline.Core.Alerts;
 using Redline.Core.Fans;
 using Redline.Core.Gpu;
+using Redline.Core.Safety;
 using Redline.Core.Stats;
 using Redline.Core.Storage;
 using Redline.Ipc;
@@ -132,5 +133,140 @@ public sealed partial class Engine
         lock (_gameFpsLock) { _gameFps.Clear(); _gameFpsDirty = true; }
         SaveGameFps();
         return IpcMessage.OkFor(req.Id);
+    }
+
+    // ---------------- checkup ----------------
+
+    IpcMessage GetCheckup(IpcMessage req)
+    {
+        var s = Primary;
+        GpuLink? link = null;
+        if (s?.Dev is IGpuLinkInfo li) { try { link = li.ReadLink(); } catch (Exception) { } }
+        Core.Checkup.SystemFacts? sys = null;
+        try { sys = _system?.Read(); } catch (Exception) { }
+        return IpcMessage.OkFor(req.Id, new CheckupResponse(s?.Dev.Name ?? "", s?.Dev.Vendor ?? Vendor.Simulated, link,
+            s?.LastTelemetry is { UsagePct: >= 50 }, sys, s is null ? null : Core.Drivers.DriverPolicy.Check(s.Dev.Vendor, s.Dev.DriverVersion)));
+    }
+
+    // ---------------- driver changes & stability check ----------------
+
+    (string Profile, string Old, string New)? _driverChangedSkip;
+    CancellationTokenSource? _stabilityCts;
+    public Task? StabilityTask { get; private set; }
+
+    /// <summary>Profiles tested with Redline 1.0 have no driver recorded; assume the driver installed now.</summary>
+    void StampDriverOnOldProfiles()
+    {
+        if (Primary is not { } p || p.Dev.DriverVersion.Length == 0) return;
+        foreach (var prof in _profiles.All().Where(x => x.StabilityTested && x.TestedDriver is null && x.Id != Profile.FactoryId))
+            _profiles.Update(prof with { TestedDriver = p.Dev.DriverVersion });
+    }
+
+    public const int MinCheckMinutes = 1, MaxCheckMinutes = 30;
+
+    async Task<IpcMessage> StartStabilityCheckAsync(IpcMessage req)
+    {
+        var r = Need<StabilityCheckRequest>(req);
+        var s = SlotFor(r.DeviceId);
+        if (Busy) throw new InvalidOperationException("Another test is running.");
+        if (r.Minutes is < MinCheckMinutes or > MaxCheckMinutes) throw new ArgumentException($"A check runs {MinCheckMinutes}–{MaxCheckMinutes} minutes.");
+        if (s.Dev is IRequiresWaiver { WaiverAccepted: false }) throw new InvalidOperationException("Accept Intel's overclocking terms first.");
+        var prof = TryProfile(r.ProfileId) ?? throw new KeyNotFoundException($"No profile '{r.ProfileId}'.");
+        if (prof.Id == Profile.FactoryId || prof.Gpu.IsFactory) throw new InvalidOperationException("Factory settings don't need a check.");
+
+        CancelPending(s);
+        var before = s.Active;
+        var beforeId = s.ActiveProfileId;
+        var testing = SafetyPolicy.Validate(prof.Gpu, s.Dev.Capabilities, _settings.Safety).Clamped;
+        var cts = _stabilityCts = new CancellationTokenSource();
+        var minutes = r.Minutes;
+        void Progress(double f, string label) =>
+            Emit(MessageTypes.StabilityCheckProgress, new StabilityCheckProgressEvent(s.Dev.Id, prof.Id, f, label, null));
+
+        // Applied while this request holds the lock. Not confirmed: if the PC crashes during the check,
+        // Redline starts at factory settings next time.
+        var applied = await ApplyLockedAsync(s, testing, $"stability check: {prof.Name}", confirm: false);
+        s.ActiveProfileId = prof.Id;
+
+        StabilityTask = Task.Run(async () =>
+        {
+            var outcome = StabilityOutcome.Passed;
+            string? detail = null;
+            try
+            {
+                for (var m = 0; m < minutes; m++)
+                {
+                    Progress((double)m / minutes, $"Minute {m + 1} of {minutes}");
+                    var res = await _stress.RunAsync(s.Dev, TimeSpan.FromMinutes(1), cts.Token);
+                    if (!res.Completed && cts.IsCancellationRequested) { outcome = StabilityOutcome.Cancelled; break; }
+                    if (!res.Stable)
+                    {
+                        outcome = StabilityOutcome.Failed;
+                        detail = res.DriverReset ? "The graphics driver reset under load." : res.Errors > 0 ? $"{res.Errors} calculation errors under load." : "The test couldn't finish.";
+                        break;
+                    }
+                }
+            }
+            catch (OperationCanceledException) { outcome = StabilityOutcome.Cancelled; }
+            catch (Exception e) { outcome = StabilityOutcome.Interrupted; detail = e.Message; }
+
+            await _gate.WaitAsync();
+            try
+            {
+                if (s.Active != applied && outcome != StabilityOutcome.Failed)
+                {
+                    // Something else changed the card meanwhile (temperature guard, a driver reset, another profile).
+                    outcome = StabilityOutcome.Interrupted;
+                    detail ??= "Your settings changed during the check.";
+                }
+                else if (outcome == StabilityOutcome.Passed)
+                {
+                    _journal.MarkConfirmed(s.Dev.Id, s.Active);
+                    s.LastGood = s.Active;
+                    var latest = TryProfile(prof.Id) ?? prof;
+                    _profiles.Update(latest with { StabilityTested = true, TestedAt = _time.GetUtcNow(), TestedDriver = s.Dev.DriverVersion });
+                }
+                else
+                {
+                    if (s.Active == applied)
+                    {
+                        await ApplyLockedAsync(s, SafetyPolicy.Validate(before, s.Dev.Capabilities, _settings.Safety).Clamped, "stability check ended", confirm: true);
+                        s.ActiveProfileId = beforeId;
+                    }
+                    if (outcome == StabilityOutcome.Failed && TryProfile(prof.Id) is { } latest)
+                        _profiles.Update(latest with { StabilityTested = false, TestedAt = null });
+                }
+            }
+            catch (Exception e) { outcome = StabilityOutcome.Interrupted; detail = e.Message; await TryApplyFactoryAsync(s, "stability check error"); }
+            finally { _gate.Release(); }
+
+            var msg = outcome switch
+            {
+                StabilityOutcome.Passed => $"{prof.Name} passed on driver {s.Dev.DriverVersion}.",
+                StabilityOutcome.Failed => $"{prof.Name} isn't stable on this driver. {detail} Your previous settings are back on. Running Auto-tune again will find new safe settings.",
+                StabilityOutcome.Cancelled => "Check stopped. Your previous settings are back on.",
+                _ => $"The check was interrupted. {detail}",
+            };
+            Emit(MessageTypes.StabilityCheckProgress, new StabilityCheckProgressEvent(s.Dev.Id, prof.Id, 1, "Done", new StabilityCheckResult(outcome, msg)));
+            Emit(MessageTypes.State, BuildState());
+        });
+        Track(StabilityTask);
+        return IpcMessage.OkFor(req.Id);
+    }
+
+    IpcMessage CancelStabilityCheck(IpcMessage req)
+    {
+        _stabilityCts?.Cancel();
+        return IpcMessage.OkFor(req.Id);
+    }
+
+    /// <summary>Stops a running stability check and waits until its settings are reverted (it needs the request lock).</summary>
+    async Task StopStabilityCheckAsync()
+    {
+        _stabilityCts?.Cancel();
+        if (StabilityTask is { IsCompleted: false } t)
+        {
+            try { await t.WaitAsync(TimeSpan.FromSeconds(30)); } catch (Exception) { }
+        }
     }
 }

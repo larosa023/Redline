@@ -46,7 +46,7 @@ public sealed class NvidiaBackend(INvmlApi api) : IGpuBackend
 }
 
 /// <summary>One NVIDIA GPU via NVML. Fan curves are run by the engine through <see cref="IFanPercentControl"/>.</summary>
-public sealed class NvidiaDevice : IGpuDevice, IFanPercentControl
+public sealed class NvidiaDevice : IGpuDevice, IFanPercentControl, IGpuLinkInfo
 {
     const int CoreStep = 15, MemStep = 50;
     readonly INvmlApi _api;
@@ -196,5 +196,16 @@ public sealed class NvidiaDevice : IGpuDevice, IFanPercentControl
             };
         }
         catch (NvmlException) { return null; }
+    }
+
+    public GpuLink? ReadLink()
+    {
+        try
+        {
+            var (cg, mg, cw, mw) = _api.PcieLink(_h);
+            var bar = _api.Bar1TotalBytes(_h);
+            return new GpuLink(cg, mg, cw, mw, bar is { } b ? (long)(b / (1024 * 1024)) : null);
+        }
+        catch (Exception e) when (e is NvmlException or DllNotFoundException or EntryPointNotFoundException) { return null; }
     }
 }

@@ -30,7 +30,8 @@ public static class Composition
         var frames = new PresentMonFrameSource(Path.Combine(AppContext.BaseDirectory, "PresentMon.exe")); owned.Add(frames);
         return new Engine.Engine(new EngineOptions(dataDir, HelperVersion: Version), backends,
             new D3D11StressRunner(new GoldenStore(dataDir), forceWarp: demo), new PowrProfPowerPlan(), cpu, procs, signals,
-            TimeProvider.System, PawnIoDetector.IsInstalled, extras: demo ? null : cpu, frames: frames);
+            TimeProvider.System, PawnIoDetector.IsInstalled, extras: demo ? null : cpu, frames: frames,
+            system: demo ? null : new WindowsSystemFacts());
     }
 
     static IEnumerable<IGpuBackend> RealBackends(List<IDisposable> owned)

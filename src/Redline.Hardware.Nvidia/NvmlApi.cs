@@ -138,8 +138,37 @@ public sealed class NvmlApi : INvmlApi
         return v;
     }
 
+    static uint? TryU(Func<(int Rc, uint V)> f)
+    {
+        try { var (rc, v) = f(); return rc == 0 ? v : null; }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
+    public (int? CurGen, int? MaxGen, int? CurWidth, int? MaxWidth) PcieLink(nint h)
+    {
+        var cg = TryU(() => (N.nvmlDeviceGetCurrPcieLinkGeneration(h, out var v), v));
+        var mg = TryU(() => (N.nvmlDeviceGetMaxPcieLinkGeneration(h, out var v), v));   // lower of card and slot
+        var cw = TryU(() => (N.nvmlDeviceGetCurrPcieLinkWidth(h, out var v), v));
+        var mw = TryU(() => (N.nvmlDeviceGetMaxPcieLinkWidth(h, out var v), v));
+        return ((int?)cg, (int?)mg, (int?)cw, (int?)mw);
+    }
+
+    public ulong? Bar1TotalBytes(nint h)
+    {
+        try { return N.nvmlDeviceGetBAR1MemoryInfo(h, out var b) == 0 ? b.Total : null; }
+        catch (EntryPointNotFoundException) { return null; }
+    }
+
     static class N
     {
+        // Read-only queries for the Checkup page.
+        [StructLayout(LayoutKind.Sequential)] public struct Bar1Memory { public ulong Total; public ulong Free; public ulong Used; }
+        [DllImport(Lib)] public static extern int nvmlDeviceGetCurrPcieLinkGeneration(nint h, out uint v);
+        [DllImport(Lib)] public static extern int nvmlDeviceGetMaxPcieLinkGeneration(nint h, out uint v);
+        [DllImport(Lib)] public static extern int nvmlDeviceGetCurrPcieLinkWidth(nint h, out uint v);
+        [DllImport(Lib)] public static extern int nvmlDeviceGetMaxPcieLinkWidth(nint h, out uint v);
+        [DllImport(Lib)] public static extern int nvmlDeviceGetBAR1MemoryInfo(nint h, out Bar1Memory m);
+
         [DllImport(Lib)] public static extern int nvmlDeviceGetCurrentClocksEventReasons(nint h, out ulong reasons);
         [DllImport(Lib)] public static extern int nvmlDeviceGetCurrentClocksThrottleReasons(nint h, out ulong reasons);
         [StructLayout(LayoutKind.Sequential)]

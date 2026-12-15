@@ -106,3 +106,8 @@ public sealed record BeforeAfterResultEvent(string ProfileId, BeforeAfter? Resul
 // ---- 1.1 ----
 public sealed record GameFpsRow(GameComparison Comparison, string ProfileName);
 public sealed record GameFpsResponse(IReadOnlyList<GameFpsRow> Games, bool TrackingOn);
+public sealed record CheckupResponse(string GpuName, Vendor Vendor, GpuLink? Link, bool GpuBusy, Redline.Core.Checkup.SystemFacts? System, DriverVerdict? Driver);
+public sealed record StabilityCheckRequest(string DeviceId, string ProfileId, int Minutes);
+public enum StabilityOutcome { Passed, Failed, Cancelled, Interrupted }
+public sealed record StabilityCheckResult(StabilityOutcome Outcome, string Message);
+public sealed record StabilityCheckProgressEvent(string DeviceId, string ProfileId, double Fraction, string Label, StabilityCheckResult? Result);
