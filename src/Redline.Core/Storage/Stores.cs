@@ -66,6 +66,9 @@ public sealed record Profile(string Id, string Name, string Icon, TuneSettings G
     /// <summary>Graphics driver version the stability test passed on. A different driver can change what's stable.</summary>
     public string? TestedDriver { get; init; }
 
+    /// <summary>Frame rate cap through the graphics driver while this profile is on (null = leave the driver as it is).</summary>
+    public int? FpsCap { get; init; }
+
     /// <summary>Tested, but on a different graphics driver than the one installed now.</summary>
     public bool NeedsRetest(string currentDriver) =>
         StabilityTested && TestedDriver is { Length: > 0 } d && currentDriver.Length > 0 && d != currentDriver;

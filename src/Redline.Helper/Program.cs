@@ -8,6 +8,7 @@ using Redline.Ipc;
 [assembly: SupportedOSPlatform("windows")]
 
 if (args.Length > 0 && args[0] == "--install") return Installer.Install(args.Length > 1 ? args[1] : AppContext.BaseDirectory);
+if (args.Length > 0 && args[0] == "--nvdrs-frl") return Redline.Helper.ChildFpsCapDriver.ChildMain(args);
 if (args.Length > 0 && args[0] == "--uninstall") return Installer.Uninstall(purge: args.Contains("--purge"));
 
 var demo = args.Contains("--demo");
@@ -106,6 +107,14 @@ static class Installer
     {
         Sc("stop", InstallLayout.ServiceName);
         Thread.Sleep(2000);
+        // A frame rate cap lives in the driver's own settings and would outlast Redline: put back what was there.
+        try
+        {
+            var state = Path.Combine(InstallLayout.DataDir, "fps-cap.json");
+            if (File.Exists(state) && Environment.ProcessPath is { } exe)
+                Log($"uninstall: frame rate cap restored={new Redline.Core.Fps.FpsCapManager(new Redline.Helper.ChildFpsCapDriver(exe), state).Restore()}");
+        }
+        catch (Exception e) { Log($"uninstall: frame rate cap restore failed: {e.Message}"); }
         Sc("delete", InstallLayout.ServiceName);
         try { Directory.Delete(Path.GetDirectoryName(InstallLayout.HelperDir("x"))!, true); } catch (Exception) { }
         if (purge) try { Directory.Delete(InstallLayout.DataDir, true); } catch (Exception) { }

@@ -88,7 +88,13 @@ public sealed record DeviceState(string Id, string Name, Vendor Vendor, Capabili
 }
 
 public sealed record HelperState(string HelperVersion, IReadOnlyList<DeviceState> Devices, CpuState? Cpu, IReadOnlyList<Profile> Profiles,
-    AppSettings Settings, bool PawnIoInstalled, StartupDecision LastStartup, bool AutoTuneRunning, double? PersonalBestMhz, bool NewPersonalBest);
+    AppSettings Settings, bool PawnIoInstalled, StartupDecision LastStartup, bool AutoTuneRunning, double? PersonalBestMhz, bool NewPersonalBest)
+{
+    /// <summary>The graphics driver's own frame rate cap can be set (NVIDIA only for now).</summary>
+    public bool FpsCapAvailable { get; init; }
+    /// <summary>The cap Redline currently has in place, or null.</summary>
+    public int? FpsCapActive { get; init; }
+}
 
 public sealed record TelemetryEvent(string DeviceId, Telemetry? Gpu, CpuState? Cpu, bool GameRunning);
 public sealed record KeepOrRevertTickEvent(Guid Token, int SecondsLeft, bool Done, KeepOrRevertOutcome? Outcome);

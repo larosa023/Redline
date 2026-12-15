@@ -20,9 +20,9 @@ public static class Composition
     /// <summary>The real hardware engine. demo=true uses a simulated GPU (for the app's --demo mode and tests).</summary>
     public static Engine.Engine CreateEngine(string dataDir, bool demo, List<IDisposable> owned)
     {
-        IEnumerable<IGpuBackend> backends = demo
+        IReadOnlyList<IGpuBackend> backends = demo
             ? [new SimGpuBackend(new SimGpuDevice(new SimGpuSpec("Redline Demo GPU", DemoCaps(), 180, 1100, -60, 1000, 350), "demo-0"))]
-            : RealBackends(owned);
+            : RealBackends(owned).ToList();
         LhmCpuMonitor cpu;
         using (Redline.Core.Diagnostics.HelperLog.Time("open CPU/sensor monitor")) { cpu = new LhmCpuMonitor(); owned.Add(cpu); }
         IProcessWatcher procs = (IProcessWatcher?)TryCreate(() => new WmiProcessWatcher(), owned) ?? new NoProcesses();
@@ -32,7 +32,9 @@ public static class Composition
             new D3D11StressRunner(new GoldenStore(dataDir), forceWarp: demo), new PowrProfPowerPlan(), cpu, procs, signals,
             TimeProvider.System, PawnIoDetector.IsInstalled, extras: demo ? null : cpu, frames: frames,
             system: demo ? null : new WindowsSystemFacts(),
-            vram: new D3D11VramTester(forceWarp: demo, maxMb: demo ? 256 : null));
+            vram: new D3D11VramTester(forceWarp: demo, maxMb: demo ? 256 : null),
+            fpsCap: demo ? new Redline.Core.Fps.SimFpsCapDriver()
+                : backends.OfType<NvidiaBackend>().Any() && Environment.ProcessPath is { } exe ? new ChildFpsCapDriver(exe) : null);
     }
 
     static IEnumerable<IGpuBackend> RealBackends(List<IDisposable> owned)

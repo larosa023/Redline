@@ -26,7 +26,7 @@ public sealed partial class Engine
                 MessageTypes.ApplyProfile => await ApplyProfileAsync(req),
                 MessageTypes.ResetFactory => await ResetFactoryAsync(req),
                 MessageTypes.Undo => await UndoAsync(req),
-                MessageTypes.SaveProfile => Profiles(req, () => _profiles.Update(Need<ProfileRequest>(req).Profile)),
+                MessageTypes.SaveProfile => Profiles(req, () => _profiles.Update(CheckProfile(Need<ProfileRequest>(req).Profile))),
                 MessageTypes.AddProfile => Profiles(req, () => { var a = Need<AddProfileRequest>(req); _profiles.Add(a.Name, a.Icon); }),
                 MessageTypes.DeleteProfile => Profiles(req, () => _profiles.Delete(Need<IdRequest>(req).Id)),
                 MessageTypes.RenameProfile => Profiles(req, () => { var r = Need<RenameProfileRequest>(req); _profiles.Rename(r.Id, r.Name); }),
@@ -66,6 +66,10 @@ public sealed partial class Engine
     internal Func<IpcMessage, Task<IpcMessage>>? ExtraHandler { get; set; }
 
     static T Need<T>(IpcMessage m) => m.PayloadAs<T>() ?? throw new ArgumentException($"{m.Type} needs a payload.");
+
+    static Profile CheckProfile(Profile p) =>
+        Core.Fps.FpsCapManager.IsValid(p.FpsCap) ? p
+            : throw new InvalidOperationException($"Frame rate cap must be {Core.Fps.FpsCapManager.MinFps}–{Core.Fps.FpsCapManager.MaxFps} FPS.");
 
     IpcMessage Profiles(IpcMessage req, Action a)
     {
@@ -156,7 +160,7 @@ public sealed partial class Engine
         var before = s.Active;
         await ApplyLockedAsync(s, TuneSettings.Factory, "factory", confirm: true);
         s.ActiveProfileId = Profile.FactoryId;
-        if (s == Primary) { _cpuBoost.RestoreOriginal(); SetBaseProfile(Profile.FactoryId); }
+        if (s == Primary) { _cpuBoost.RestoreOriginal(); await RestoreFpsCapAsync(); SetBaseProfile(Profile.FactoryId); }
         if (!before.IsFactory) _history.Push(new HistoryEntry(_time.GetUtcNow(), s.Dev.Id, before, TuneSettings.Factory, "Back to factory"));
         return IpcMessage.OkFor(req.Id, BuildState());
     }

@@ -106,7 +106,8 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
 
     public Engine(EngineOptions o, IEnumerable<IGpuBackend> backends, IStressRunner stress, IPowerPlan plan, ICpuMonitor cpu,
         IProcessWatcher procs, IStabilitySignals signals, TimeProvider time, Func<bool>? pawnIoInstalled = null,
-        IGpuExtraSensors? extras = null, IFrameSource? frames = null, ISystemFacts? system = null, Core.Vram.IVramTester? vram = null)
+        IGpuExtraSensors? extras = null, IFrameSource? frames = null, ISystemFacts? system = null, Core.Vram.IVramTester? vram = null,
+        Core.Fps.IFpsCapDriver? fpsCap = null)
     {
         _system = system; _vram = vram;
         _o = o; _backends = backends; _stress = stress; _cpu = cpu; _procs = procs; _signals = signals; _time = time;
@@ -116,6 +117,7 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
         Directory.CreateDirectory(o.DataDir);
         _gameFpsPath = Path.Combine(o.DataDir, "game-fps.json");
         _gameFps = LoadGameFps(_gameFpsPath);
+        _fpsCap = fpsCap is null ? null : new Core.Fps.FpsCapManager(fpsCap, Path.Combine(o.DataDir, "fps-cap.json"));
         _journal = new SafeStartJournal(Path.Combine(o.DataDir, "journal.json"));
         _settingsStore = new JsonStore<AppSettings>(Path.Combine(o.DataDir, "settings.json"), () => new AppSettings());
         _profiles = new ProfileStore(o.DataDir);
@@ -183,6 +185,8 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
                 _cpuBoost.RestoreOriginal();
             }
             _journal.MarkStarted();
+            // A cap from the last run is put back; the profile that wants it applies it again when it turns on.
+            if (_fpsCap?.Active is not null) await RestoreFpsCapAsync();
             Core.Diagnostics.HelperLog.Write($"startup: {decision}");
 
             foreach (var s in _slots)
@@ -339,6 +343,7 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
             await TryResetAsync(s);
         }
         _cpuBoost.RestoreOriginal();
+        await RestoreFpsCapAsync();
         _ = reason;
     }
 
@@ -358,6 +363,7 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
         if (s == Primary)
         {
             if (p.Id == Profile.FactoryId) _cpuBoost.RestoreOriginal(); else _cpuBoost.Apply(p.Cpu);
+            await ApplyFpsCapAsync(p.Id == Profile.FactoryId ? null : p.FpsCap, p.Name);
         }
         if (before != s.Active) _history.Push(new HistoryEntry(_time.GetUtcNow(), s.Dev.Id, before, s.Active, $"Profile: {p.Name}"));
     }
@@ -368,7 +374,8 @@ public sealed partial class Engine : IAsyncDisposable, IRequestHandler
             DriverPolicy.Check(s.Dev.Vendor, s.Dev.DriverVersion), s.Dev is not IRequiresWaiver w || w.WaiverAccepted, !s.Lost)
             { FanHandedBack = s.FanHandedBack, DriverVersion = s.Dev.DriverVersion }).ToList();
         return new HelperState(_o.HelperVersion, devices, SafeCpu(), _profiles.All(), _settings, _pawnIo(), _lastStartup,
-            _autoTuneRun is { IsCompleted: false }, _best.Best, _best.IsNewBest);
+            _autoTuneRun is { IsCompleted: false }, _best.Best, _best.IsNewBest)
+        { FpsCapAvailable = FpsCapAvailable, FpsCapActive = _fpsCapActive };
     }
 
     CpuState? SafeCpu()
