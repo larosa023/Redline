@@ -16,20 +16,26 @@ public sealed record ShareCodeResult(Profile? Profile, string? GpuModel, ShareCo
 public static class ShareCode
 {
     const string Prefix = "RL1";
-    // Positional, short payload: [v, model, name, icon, power, core, mem, volt, [[t,p]..]|null, boostMode, maxState]
+    // Positional, short payload: [v, model, name, icon, power, core, mem, volt, [[t,p]..]|null, boostMode, maxState,
+    //   fanSmoothing, fanStopBelow]  (the last two were added in 1.1; 1.0 codes without them still load)
     sealed record Payload(int V, string Model, string Name, string Icon, TuneSettings Gpu, CpuBoostSettings? Cpu)
     {
         public object?[] ToArray() =>
         [
             V, Model, Name, Icon, Gpu.PowerLimitPct, Gpu.CoreOffsetMhz, Gpu.MemoryOffsetMhz, Gpu.VoltageOffsetMv,
             Gpu.Fan?.Points.Select(x => new[] { x.TempC, x.Pct }).ToArray(), (int?)Cpu?.BoostMode, Cpu?.MaxProcessorStatePct,
+            Gpu.Fan?.HysteresisC ?? 0, Gpu.Fan?.ZeroRpmBelowC,
         ];
 
         public static Payload FromArray(JsonElement a)
         {
             static int? I(JsonElement e) => e.ValueKind == JsonValueKind.Null ? null : e.GetInt32();
             var fan = a[8].ValueKind == JsonValueKind.Null ? null
-                : new Fans.FanCurve(a[8].EnumerateArray().Select(x => new Fans.FanPoint(x[0].GetInt32(), x[1].GetInt32())).ToList());
+                : new Fans.FanCurve(a[8].EnumerateArray().Select(x => new Fans.FanPoint(x[0].GetInt32(), x[1].GetInt32())).ToList())
+                {
+                    HysteresisC = a.GetArrayLength() > 11 ? I(a[11]) ?? 0 : 0,
+                    ZeroRpmBelowC = a.GetArrayLength() > 12 ? I(a[12]) : null,
+                };
             var boost = I(a[9]);
             var max = I(a[10]);
             var cpu = boost is null && max is null ? null : new CpuBoostSettings(boost is { } b ? (CpuBoostMode)b : null, max);
@@ -61,7 +67,7 @@ public static class ShareCode
             b64 += new string('=', (4 - b64.Length % 4) % 4);
             using var z = new DeflateStream(new MemoryStream(Convert.FromBase64String(b64)), CompressionMode.Decompress);
             using var doc = JsonDocument.Parse(z);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() != 11) return Fail(ShareCodeError.Malformed);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array || doc.RootElement.GetArrayLength() is not (11 or 13)) return Fail(ShareCodeError.Malformed);
             var p = Payload.FromArray(doc.RootElement);
             if (p.V != 1) return Fail(ShareCodeError.UnsupportedVersion);
             var profile = new Profile("imported-" + Guid.NewGuid().ToString("N")[..8], p.Name, p.Icon, p.Gpu, p.Cpu, false, null, null);

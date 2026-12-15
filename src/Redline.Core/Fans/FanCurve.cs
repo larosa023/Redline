@@ -5,10 +5,25 @@ public sealed record FanPoint(int TempC, int Pct);
 /// <summary>Fan curve: fan percent by GPU temperature, linear between points, flat beyond the ends.</summary>
 public sealed record FanCurve(IReadOnlyList<FanPoint> Points)
 {
-    public static FanCurve Default { get; } = new([new(30, 30), new(50, 40), new(65, 55), new(75, 75), new(85, 100)]);
+    public const int MaxHysteresisC = 8, MinZeroRpmC = 30, MaxZeroRpmC = 55;
 
-    public bool Equals(FanCurve? other) => other is not null && Points.SequenceEqual(other.Points);
-    public override int GetHashCode() => Points.Aggregate(17, (h, p) => h * 31 + p.GetHashCode());
+    public static FanCurve Default { get; } = new([new(30, 30), new(50, 40), new(65, 55), new(75, 75), new(85, 100)]) { HysteresisC = 3 };
+
+    /// <summary>
+    /// Smoothing: fans speed up as soon as the card warms, but only slow down once it has cooled this many degrees,
+    /// so they don't keep revving up and down. 0 = follow the curve exactly (the 1.0 behaviour).
+    /// </summary>
+    public int HysteresisC { get; init; }
+
+    /// <summary>
+    /// Below this temperature Redline hands the fans back to the card, whose own quiet mode can stop them (zero RPM).
+    /// Null = Redline always runs the curve.
+    /// </summary>
+    public int? ZeroRpmBelowC { get; init; }
+
+    public bool Equals(FanCurve? other) => other is not null && Points.SequenceEqual(other.Points)
+                                           && HysteresisC == other.HysteresisC && ZeroRpmBelowC == other.ZeroRpmBelowC;
+    public override int GetHashCode() => HashCode.Combine(Points.Aggregate(17, (h, p) => h * 31 + p.GetHashCode()), HysteresisC, ZeroRpmBelowC);
 
     /// <summary>Problems that make this curve unsafe or unusable; empty when valid.</summary>
     public IReadOnlyList<string> Validate(int minPct)
@@ -25,6 +40,9 @@ public sealed record FanCurve(IReadOnlyList<FanPoint> Points)
             if (i > 0 && p.TempC <= Points[i - 1].TempC) e.Add($"Point {i + 1}: each point must be hotter than the one before.");
             if (i > 0 && p.Pct < Points[i - 1].Pct) e.Add($"Point {i + 1}: fan speed can't drop as temperature rises.");
         }
+        if (HysteresisC is < 0 or > MaxHysteresisC) e.Add($"Smoothing must be between 0 and {MaxHysteresisC} °C.");
+        if (ZeroRpmBelowC is { } z && z is < MinZeroRpmC or > MaxZeroRpmC)
+            e.Add($"Fan stop can only be allowed below {MinZeroRpmC}–{MaxZeroRpmC} °C.");
         return e;
     }
 

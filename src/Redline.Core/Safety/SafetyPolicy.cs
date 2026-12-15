@@ -7,7 +7,7 @@ public sealed record SafetyOptions(bool Advanced, bool AllowPowerAbove100, bool 
     public static SafetyOptions Default { get; } = new(false, false, false);
 }
 
-public enum SafetyIssue { ClampedToSafeRange, Unsupported, PowerAbove100NotAllowed, ConnectorWarningRequired }
+public enum SafetyIssue { ClampedToSafeRange, Unsupported, PowerAbove100NotAllowed, ConnectorWarningRequired, UnsafeFanCurve }
 
 public sealed record ValidationResult(TuneSettings Clamped, IReadOnlyList<SafetyIssue> Issues)
 {
@@ -61,6 +61,10 @@ public static class SafetyPolicy
             outS = outS.With(c, x);
         }
         if (s.Fan is not null && !caps.HasFanCurve) { outS = outS with { Fan = null }; issues.Add(SafetyIssue.Unsupported); }
+        // A curve that breaks the fan rules (e.g. from a pasted share code or an edited file) is dropped,
+        // which leaves the fans under the card's own automatic control.
+        else if (s.Fan is not null && s.Fan.Validate(caps.Range(Control.FanSpeed)?.Min ?? 0).Count > 0)
+        { outS = outS with { Fan = null }; issues.Add(SafetyIssue.UnsafeFanCurve); }
         return new ValidationResult(outS, issues.Distinct().ToList());
     }
 }
