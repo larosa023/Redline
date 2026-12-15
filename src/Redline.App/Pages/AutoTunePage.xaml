@@ -54,6 +54,8 @@
           <ComboBox x:Name="CheckProfile" Header="Profile" MinWidth="200" DisplayMemberPath="Name" SelectionChanged="OnCheckProfile" />
           <ComboBox x:Name="CheckLength" Header="Length" MinWidth="140" SelectionChanged="OnCheckLength" />
         </StackPanel>
+        <TextBlock Text="No tuned profiles yet. Run auto-tune first, then you can re-check its profile here."
+                   Foreground="{StaticResource RlMuted}" FontSize="13" TextWrapping="Wrap" Visibility="{x:Bind Vm.AutoTune.NoCheckProfiles, Mode=OneWay}" />
         <StackPanel Orientation="Horizontal" Spacing="10">
           <Button Content="Run stability check" Command="{x:Bind Vm.AutoTune.CheckCommand}" MinHeight="40" Padding="20,8" CornerRadius="12"
                   Background="{StaticResource RlAccent}" Foreground="{StaticResource RlOnAccent}" FontWeight="Bold" />

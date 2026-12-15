@@ -273,7 +273,29 @@ public sealed partial class Engine
     // ---------------- video memory scan ----------------
 
     CancellationTokenSource? _vramCts;
+    Slot? _vramSlot;
+    volatile string? _vramStopReason;
+    int _vramHot;
     public Task? VramTask { get; private set; }
+
+    /// <summary>Memory chips this hot (°C) stop the scan. GDDR is rated to about 95–105 °C, so this stays below that.</summary>
+    public const int VramScanMemTempLimitC = 95;
+
+    /// <summary>Called on every tick: stops a running memory scan if the card gets too hot or its readings disappear.</summary>
+    void CheckVramScanHeat(Slot s, Telemetry? t)
+    {
+        if (!ReferenceEquals(s, _vramSlot) || VramTask is not { IsCompleted: false } || _vramCts is not { } cts) { _vramHot = 0; return; }
+        string? why = null;
+        if (t is null) { if (++_vramHot >= 3) why = "the card's temperature couldn't be read"; }
+        else if (t.TempC >= _settings.TempCeilingC + 5) why = $"the card reached {t.TempC:0} °C";
+        else if (t.MemTempC is { } m && m >= VramScanMemTempLimitC) why = $"the memory reached {m:0} °C";
+        else if (t.TempC >= _settings.TempCeilingC) { if (++_vramHot >= 3) why = $"the card stayed at {_settings.TempCeilingC} °C or hotter"; }
+        else _vramHot = 0;
+        if (why is null) return;
+        _vramStopReason = $"{Core.Vram.VramAdvice.SafetyStopPrefix}: {why}.";
+        _vramHot = 0;
+        cts.Cancel();
+    }
 
     IpcMessage StartVramTest(IpcMessage req)
     {
@@ -284,6 +306,7 @@ public sealed partial class Engine
         if (r.Passes is < Core.Vram.VramAdvice.MinPasses or > Core.Vram.VramAdvice.MaxPasses)
             throw new ArgumentException($"Choose {Core.Vram.VramAdvice.MinPasses}–{Core.Vram.VramAdvice.MaxPasses} passes.");
         var cts = _vramCts = new CancellationTokenSource();
+        _vramSlot = s; _vramStopReason = null; _vramHot = 0;
         var memOffset = s.Active.MemoryOffsetMhz;
         var progress = new VramProgress(p => Emit(MessageTypes.VramTestProgress, new VramTestProgressEvent(s.Dev.Id, p, null, null)));
         VramTask = Task.Run(async () =>
@@ -291,7 +314,7 @@ public sealed partial class Engine
             Core.Vram.VramTestResult res;
             try { res = await _vram.RunAsync(s.Dev, r.Passes, progress, cts.Token); }
             catch (Exception e) when (e is not OperationCanceledException) { res = new(false, 0, 0, 0, false, e.Message); }
-            catch (OperationCanceledException) { res = new(false, 0, 0, 0, false, null); }
+            catch (OperationCanceledException) { res = new(false, 0, 0, 0, false, _vramStopReason); }
             if (res.DriverReset) OnDriverReset(s.Dev.Id);   // same recovery as any driver reset: back to factory
             Emit(MessageTypes.VramTestProgress, new VramTestProgressEvent(s.Dev.Id, new Core.Vram.VramTestProgress(1, "Done"), res,
                 Core.Vram.VramAdvice.For(res, memOffset)));

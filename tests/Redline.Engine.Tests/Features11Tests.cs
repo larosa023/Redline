@@ -45,11 +45,11 @@ public class Features11Tests : IAsyncLifetime
     public Task InitializeAsync() => Task.CompletedTask;
     public async Task DisposeAsync() { if (E is not null) await E.DisposeAsync(); await F.DisposeAsync(); }
 
-    async Task Start(IFrameSource? frames = null)
+    async Task Start(IFrameSource? frames = null, Redline.Core.Vram.IVramTester? vram = null)
     {
         Gpu = new FanGpu(F.Gpu);
         E = new Redline.Engine.Engine(new EngineOptions(F.DataDir), [new OneGpu(Gpu)], new SimStressRunner(), F.Plan, new FakeCpu(),
-            F.Procs, F.Signals, F.Time, frames: frames);
+            F.Procs, F.Signals, F.Time, frames: frames, vram: vram);
         E.Event += m => { lock (Events) Events.Add(m); };
         await E.StartAsync(default);
     }
@@ -183,5 +183,44 @@ public class Features11Tests : IAsyncLifetime
         Assert.Single((await Send(MessageTypes.GetGameFps)).PayloadAs<GameFpsResponse>()!.Games);
         await Send(MessageTypes.ClearGameFps);
         Assert.Empty((await Send(MessageTypes.GetGameFps)).PayloadAs<GameFpsResponse>()!.Games);
+    }
+
+    sealed class SlowVram : Redline.Core.Vram.IVramTester
+    {
+        public async Task<Redline.Core.Vram.VramTestResult> RunAsync(IGpuDevice d, int passes, IProgress<Redline.Core.Vram.VramTestProgress>? p, CancellationToken ct)
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return new(true, 0, 1, passes, false, null);
+        }
+    }
+
+    VramTestProgressEvent VramFinal() { lock (Events) return Events.Where(e => e.Type == MessageTypes.VramTestProgress)
+        .Select(e => e.PayloadAs<VramTestProgressEvent>()!).Last(e => e.Result is not null); }
+
+    [Fact]
+    public async Task MemoryScan_StopsWhenTheCardRunsHot()
+    {
+        await Start(vram: new SlowVram());
+        Assert.Equal(MessageTypes.Ok, (await Send(MessageTypes.StartVramTest, new VramTestRequest(Gpu.Id, 1))).Type);
+        Gpu.TempC = 60; for (var i = 0; i < 3; i++) await E.TickAsync();
+        Assert.False(E.VramTask!.IsCompleted);
+        Gpu.TempC = 200; await E.TickAsync();
+        await E.VramTask!.WaitAsync(TimeSpan.FromSeconds(5));
+        var f = VramFinal();
+        Assert.False(f.Result!.Completed);
+        Assert.StartsWith(Redline.Core.Vram.VramAdvice.SafetyStopPrefix, f.Advice);
+        Assert.Contains("200", f.Advice);
+    }
+
+    [Fact]
+    public async Task MemoryScan_StopsAfterSeveralTicksAtTheCeiling()
+    {
+        await Start(vram: new SlowVram());
+        await Send(MessageTypes.StartVramTest, new VramTestRequest(Gpu.Id, 1));
+        Gpu.TempC = 84; await E.TickAsync(); await E.TickAsync();
+        Assert.False(E.VramTask!.IsCompleted);
+        await E.TickAsync();
+        await E.VramTask!.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Contains("83 °C or hotter", VramFinal().Advice);
     }
 }

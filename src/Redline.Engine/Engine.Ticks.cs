@@ -69,6 +69,7 @@ public sealed partial class Engine
                     }
                 }
 
+                CheckVramScanHeat(s, t);
                 if (t is not null) await RunFanCurveAsync(s, t, events);
 
                 if (s == Primary) RecordHistory(t, cpu);

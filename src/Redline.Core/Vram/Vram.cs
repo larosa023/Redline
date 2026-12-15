@@ -20,9 +20,13 @@ public static class VramAdvice
 {
     public const int MinPasses = 1, MaxPasses = 20;
 
+    /// <summary>Starts the Problem text when Redline stopped a scan because the card got too hot.</summary>
+    public const string SafetyStopPrefix = "Stopped to keep your card safe";
+
     public static string For(VramTestResult r, int? memoryOffsetMhz)
     {
         var oc = memoryOffsetMhz is > 0;
+        if (r.Problem is { } stop && stop.StartsWith(SafetyStopPrefix, StringComparison.Ordinal)) return stop;
         if (r.Problem is { } p && !r.DriverReset) return $"The test couldn't run: {p}";
         if (!r.Completed && !r.DriverReset) return "Test stopped before it finished.";
         if (r.DriverReset)

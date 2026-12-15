@@ -23,8 +23,11 @@ public class VramTestTests : IAsyncLifetime
     public Task InitializeAsync() => Task.CompletedTask;
     public async Task DisposeAsync() => await F.DisposeAsync();
 
-    VramTestProgressEvent Final() =>
-        F.Events.Where(e => e.Type == MessageTypes.VramTestProgress).Select(e => e.PayloadAs<VramTestProgressEvent>()!).Last(e => e.Result is not null);
+    VramTestProgressEvent Final()
+    {
+        lock (F.Events)   // events arrive from background threads
+            return F.Events.Where(e => e.Type == MessageTypes.VramTestProgress).Select(e => e.PayloadAs<VramTestProgressEvent>()!).Last(e => e.Result is not null);
+    }
 
     [Fact]
     public async Task Clean_Result_ChangesNothing()

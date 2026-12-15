@@ -37,6 +37,7 @@ public sealed class AutoTuneViewModel : ObservableObject
     public AsyncRelayCommand CancelCheckCommand { get; }
     public IReadOnlyList<int> CheckLengths { get; } = [5, 10, 20, 30];
     public ObservableCollection<ProfileChoice> CheckProfiles { get; } = new();
+    public bool NoCheckProfiles => CheckProfiles.Count == 0;
     public string? CheckProfileId { get => _checkProfile; set { if (SetProperty(ref _checkProfile, value)) CheckCommand.NotifyCanExecuteChanged(); } }
     public int CheckMinutes { get => _checkMinutes; set => SetProperty(ref _checkMinutes, Math.Clamp(value, 1, 30)); }
     public bool Checking { get => _checking; private set { if (SetProperty(ref _checking, value)) { CheckCommand.NotifyCanExecuteChanged(); CancelCheckCommand.NotifyCanExecuteChanged(); } } }
@@ -115,6 +116,7 @@ public sealed class AutoTuneViewModel : ObservableObject
             _checkProfile = CheckProfiles.Any(c => c.Id == keep) ? keep
                 : NeedRetest.FirstOrDefault()?.Id ?? CheckProfiles.FirstOrDefault()?.Id;
             OnPropertyChanged(nameof(CheckProfileId));
+            OnPropertyChanged(nameof(NoCheckProfiles));
             CheckCommand.NotifyCanExecuteChanged();
         }
     }

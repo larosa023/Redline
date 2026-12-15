@@ -21,8 +21,11 @@
               <Border Background="{StaticResource RlSurface2}" CornerRadius="14" Padding="14,12" Margin="0,0,0,8">
                 <Grid ColumnSpacing="14">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                  <Border Width="28" Height="28" CornerRadius="14" Background="{StaticResource RlAccent}" VerticalAlignment="Top">
+                  <Border Width="28" Height="28" CornerRadius="14" Background="{StaticResource RlAccent}" VerticalAlignment="Top" Visibility="{x:Bind Known}">
                     <TextBlock Text="{x:Bind Mark}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource RlOnAccent}" />
+                  </Border>
+                  <Border Width="28" Height="28" CornerRadius="14" Background="{StaticResource RlLine}" VerticalAlignment="Top" Visibility="{x:Bind NotKnown}">
+                    <TextBlock Text="{x:Bind Mark}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="{StaticResource RlMuted}" />
                   </Border>
                   <StackPanel Grid.Column="1" Spacing="4">
                     <TextBlock Text="{x:Bind Title}" FontWeight="SemiBold" Foreground="{StaticResource RlText}" />

@@ -11,6 +11,8 @@ public sealed record CheckRow(string Title, string Summary, string? HowTo, Check
 {
     public string Mark => Status switch { CheckStatus.Good => "✓", CheckStatus.Tip => "i", CheckStatus.Problem => "!", _ => "?" };
     public bool HasHowTo => !string.IsNullOrEmpty(HowTo);
+    public bool Known => Status != CheckStatus.Unknown;
+    public bool NotKnown => !Known;
 }
 
 /// <summary>
@@ -59,6 +61,7 @@ public sealed class CheckupViewModel : ObservableObject
         var tips = items.Count(i => i.Status == CheckStatus.Tip);
         Summary = problems > 0 ? $"{problems} thing{(problems == 1 ? "" : "s")} {(problems == 1 ? "is" : "are")} holding your PC back. Redline doesn't change these itself; each one says how."
             : tips > 0 ? $"Nothing is holding your PC back. {tips} optional tip{(tips == 1 ? "" : "s")} below."
+            : items.Any(i => i.Status == CheckStatus.Unknown) ? "Everything Redline could read looks right. A few things couldn't be read on this PC."
             : "Everything Redline can check looks right.";
     }
 
