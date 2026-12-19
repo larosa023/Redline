@@ -59,8 +59,9 @@ public sealed partial class MainWindow : Window
         Vm.PropertyChanged += OnVmChanged;
         Vm.Toasts.CollectionChanged += (_, _) => RenderToasts();
         Vm.Installer = _launcher.RepairAsync;
-        ThemeBrushes.Changed += () => { Root.RequestedTheme = ThemeBrushes.ElementTheme; UpdateNav(); BuildSwatches(); };
+        ThemeBrushes.Changed += () => { Root.RequestedTheme = ThemeBrushes.ElementTheme; UpdateNav(); BuildSwatches(); ApplyTitleBar(); };
         Root.RequestedTheme = ThemeBrushes.ElementTheme;
+        ApplyTitleBar();
         _overlay = new OverlayWindow();
         Vm.Overlay.PropertyChanged += (_, _) => _overlay.Update(Vm.Overlay.Visible, Vm.Overlay.FpsText, Vm.Overlay.StatsText, Vm.Overlay.Corner, Vm.Overlay.Scale);
         Vm.Checkup.ReadAppFacts = AppFactsReader.Read;
@@ -172,6 +173,35 @@ public sealed partial class MainWindow : Window
         PageHost.Content = _pages[name];
         UpdateNav();
     }
+
+    /// <summary>
+    /// The Windows title bar (and its minimise/maximise/close buttons) in the theme's colours instead of default white.
+    /// </summary>
+    void ApplyTitleBar()
+    {
+        try
+        {
+            var p = ThemeBrushes.Current;
+            Windows.UI.Color bg = ThemeBrushes.C(p.Bg), fg = ThemeBrushes.C(p.Text), muted = ThemeBrushes.C(p.Muted);
+            if (AppWindowTitleBar.IsCustomizationSupported())
+            {
+                var tb = AppWindow.TitleBar;
+                tb.BackgroundColor = bg; tb.InactiveBackgroundColor = bg;
+                tb.ForegroundColor = fg; tb.InactiveForegroundColor = muted;
+                tb.ButtonBackgroundColor = bg; tb.ButtonInactiveBackgroundColor = bg;
+                tb.ButtonForegroundColor = fg; tb.ButtonInactiveForegroundColor = muted;
+                tb.ButtonHoverBackgroundColor = ThemeBrushes.C(p.Surface2); tb.ButtonHoverForegroundColor = fg;
+                tb.ButtonPressedBackgroundColor = ThemeBrushes.C(p.Surface); tb.ButtonPressedForegroundColor = fg;
+            }
+            // Window border and the title bar's right-click menu follow dark/light too (DWMWA_USE_IMMERSIVE_DARK_MODE).
+            var dark = p.IsDark ? 1 : 0;
+            DwmSetWindowAttribute(WinRT.Interop.WindowNative.GetWindowHandle(this), 20, ref dark, sizeof(int));
+        }
+        catch (Exception e) { CrashLog.Write("title bar colours", e, show: false); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);
 
     void UpdateNav()
     {
