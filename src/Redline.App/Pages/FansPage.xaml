@@ -15,7 +15,9 @@
             Visibility="{x:Bind Vm.Fans.CanControl, Mode=OneWay}">
       <StackPanel Spacing="14">
         <ToggleSwitch Header="Use my own fan curve" OnContent="Custom curve" OffContent="Automatic (card default)" IsOn="{x:Bind Vm.Fans.UseCustomCurve, Mode=TwoWay}" />
-        <c:FanCurveEditor x:Name="Editor" />
+        <TextBlock Text="Your card is controlling its own fans, the way it came from the factory. Turn on your own curve to choose how fast they spin at each temperature."
+                   Foreground="{StaticResource RlMuted}" FontSize="13" TextWrapping="Wrap" Visibility="{x:Bind local:Fmt.NotVis(Vm.Fans.UseCustomCurve), Mode=OneWay}" />
+        <c:FanCurveEditor x:Name="Editor" Visibility="{x:Bind Vm.Fans.UseCustomCurve, Mode=OneWay}" />
         <ItemsControl ItemsSource="{x:Bind Vm.Fans.Errors}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="x:String"><TextBlock Text="{x:Bind}" Foreground="{StaticResource RlAccent}" TextWrapping="Wrap" /></DataTemplate>
@@ -33,9 +35,9 @@
                      Foreground="{StaticResource RlMuted}" FontSize="13" TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="10">
-          <Button Content="Add point" Command="{x:Bind Vm.Fans.AddPointCommand}" MinHeight="40" CornerRadius="12" />
-          <Button Content="Remove point" Command="{x:Bind Vm.Fans.RemovePointCommand}" MinHeight="40" CornerRadius="12" />
-          <Button Content="Reset curve" Command="{x:Bind Vm.Fans.ResetCommand}" MinHeight="40" CornerRadius="12" />
+          <Button Content="Add point" Visibility="{x:Bind Vm.Fans.UseCustomCurve, Mode=OneWay}" Command="{x:Bind Vm.Fans.AddPointCommand}" MinHeight="40" CornerRadius="12" />
+          <Button Content="Remove point" Visibility="{x:Bind Vm.Fans.UseCustomCurve, Mode=OneWay}" Command="{x:Bind Vm.Fans.RemovePointCommand}" MinHeight="40" CornerRadius="12" />
+          <Button Content="Reset curve" Visibility="{x:Bind Vm.Fans.UseCustomCurve, Mode=OneWay}" Command="{x:Bind Vm.Fans.ResetCommand}" MinHeight="40" CornerRadius="12" />
           <Button Content="Apply" Command="{x:Bind Vm.Fans.ApplyCommand}" MinHeight="40" Padding="22,8" CornerRadius="12"
                   Background="{StaticResource RlAccent}" Foreground="{StaticResource RlOnAccent}" FontWeight="Bold" />
         </StackPanel>

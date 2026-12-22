@@ -181,6 +181,34 @@ public class Features11ViewModelTests
     }
 
     [Fact]
+    public async Task Fans_ApplyOnlyWhenSomethingChanged()
+    {
+        var h = new FakeHelper();   // card is on its automatic fan control
+        var s = await Shell(h);
+        Assert.False(s.Fans.UseCustomCurve);
+        Assert.False(s.Fans.ApplyCommand.CanExecute(null));   // nothing to apply
+        s.Fans.UseCustomCurve = true;
+        Assert.True(s.Fans.ApplyCommand.CanExecute(null));
+        s.Fans.UseCustomCurve = false;
+        Assert.False(s.Fans.ApplyCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Fans_ActiveCustomCurve_ApplyWakesUpOnlyAfterAnEdit()
+    {
+        var h = new FakeHelper();
+        var d = h.State.Devices[0];
+        h.State = h.State with { Devices = [d with { Active = d.Active with { Fan = FanCurve.Default } }] };
+        var s = await Shell(h);
+        Assert.True(s.Fans.UseCustomCurve);
+        Assert.False(s.Fans.ApplyCommand.CanExecute(null));
+        s.Fans.SmoothingC = FanCurve.Default.HysteresisC + 2;
+        Assert.True(s.Fans.ApplyCommand.CanExecute(null));
+        s.Fans.UseCustomCurve = false;   // going back to automatic is a change too
+        Assert.True(s.Fans.ApplyCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task Fans_HandedBackNotice()
     {
         var h = new FakeHelper();
