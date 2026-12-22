@@ -54,4 +54,11 @@ public class StatsHistoryTests
 
     [Fact]
     public void Units_Known() => Assert.Equal("°C", StatsHistory.UnitOf("Hotspot"));
+
+    [Theory]
+    [InlineData("VRAM", "Graphics memory used")]
+    [InlineData("RAM", "RAM used")]
+    [InlineData("Fan", "Fan speed")]
+    [InlineData("GPU clock", "GPU clock")]
+    public void Labels_AreSpelledOut(string metric, string label) => Assert.Equal(label, StatsHistory.LabelOf(metric));
 }

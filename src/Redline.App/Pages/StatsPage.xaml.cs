@@ -58,7 +58,7 @@ public sealed partial class StatsPage : UserControl
             var chart = new Sparkline { Height = 90, Stroke = s.Metric.Contains("temp", StringComparison.OrdinalIgnoreCase) || s.Metric == "Hotspot" ? ThemeBrushes.Good : ThemeBrushes.Accent };
             chart.Update(s.Values);
             var stack = new StackPanel { Spacing = 4 };
-            stack.Children.Add(new TextBlock { Text = s.Metric, FontSize = 13, Foreground = ThemeBrushes.Muted });
+            stack.Children.Add(new TextBlock { Text = StatsHistory.LabelOf(s.Metric), FontSize = 13, Foreground = ThemeBrushes.Muted });
             stack.Children.Add(new TextBlock { Text = s.Latest, FontSize = 26, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = ThemeBrushes.Text, FontFamily = (FontFamily)Application.Current.Resources["RlDisplay"] });
             stack.Children.Add(chart);
             stack.Children.Add(new TextBlock { Text = s.Summary, FontSize = 12, Foreground = ThemeBrushes.Muted });

@@ -24,9 +24,14 @@ public static class ThemeBrushes
                                   "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed",
                                   "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed",
                                   "ToggleSwitchFillOn", "ToggleSwitchFillOnPointerOver", "ToggleSwitchFillOnPressed",
-                                  "AccentAAFillColorDefaultBrush", "ProgressRingForegroundThemeBrush" })
+                                  "AccentAAFillColorDefaultBrush", "ProgressRingForegroundThemeBrush", "ProgressBarForeground",
+                                  "RadioButtonOuterEllipseCheckedStroke", "RadioButtonOuterEllipseCheckedStrokePointerOver", "RadioButtonOuterEllipseCheckedStrokePressed",
+                                  "RadioButtonOuterEllipseCheckedFill", "RadioButtonOuterEllipseCheckedFillPointerOver", "RadioButtonOuterEllipseCheckedFillPressed",
+                                  "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckBackgroundFillCheckedPointerOver", "CheckBoxCheckBackgroundFillCheckedPressed",
+                                  "CheckBoxCheckBackgroundStrokeChecked", "CheckBoxCheckBackgroundStrokeCheckedPointerOver", "CheckBoxCheckBackgroundStrokeCheckedPressed" })
             r[k] = Accent;
-        foreach (var k in new[] { "TextOnAccentFillColorPrimaryBrush", "ToggleSwitchKnobFillOn", "ToggleSwitchKnobFillOnPointerOver", "ToggleSwitchKnobFillOnPressed" })
+        foreach (var k in new[] { "TextOnAccentFillColorPrimaryBrush", "RadioButtonCheckGlyphFill", "RadioButtonCheckGlyphFillPointerOver",
+                                  "RadioButtonCheckGlyphFillPressed", "CheckBoxCheckGlyphForegroundChecked", "ToggleSwitchKnobFillOn", "ToggleSwitchKnobFillOnPointerOver", "ToggleSwitchKnobFillOnPressed" })
             r[k] = OnAccent;
         Apply(Current);
     }

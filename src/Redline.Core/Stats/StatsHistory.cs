@@ -27,6 +27,15 @@ public sealed class StatsHistory(TimeProvider time)
 
     public static string UnitOf(string metric) => Units.GetValueOrDefault(metric, "");
 
+    static readonly Dictionary<string, string> Labels = new()
+    {
+        ["VRAM"] = "Graphics memory used", ["RAM"] = "RAM used", ["Fan"] = "Fan speed", ["Fan RPM"] = "Fan speed (RPM)",
+        ["Hotspot"] = "Hotspot temp", ["Power"] = "Graphics card power", ["Power limit use"] = "Power limit used",
+    };
+
+    /// <summary>How a metric is named on screen (the key stays the same in files and history).</summary>
+    public static string LabelOf(string metric) => Labels.GetValueOrDefault(metric, metric);
+
     public void Add(IReadOnlyDictionary<string, double> values)
     {
         var now = time.GetUtcNow();
