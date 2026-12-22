@@ -21,7 +21,7 @@ public sealed class HelperService(string dataDir, bool demo, string pipeName) : 
             Directory.CreateDirectory(dataDir);
             // Open the pipe first: the app connects right away and its requests wait for the engine below.
             var gate = new StartupGate();
-            _server = new PipeServer(pipeName, gate, demo ? null : InstallLayout.CreatePipe);
+            _server = new PipeServer(pipeName, demo ? gate : SelfUpdateHandler.ForService(gate), demo ? null : InstallLayout.CreatePipe);
             _server.AcceptError += e => Redline.Core.Diagnostics.HelperLog.Write($"pipe: {e.Message}");
             _server.Start();
             Redline.Core.Diagnostics.HelperLog.Write("pipe open");

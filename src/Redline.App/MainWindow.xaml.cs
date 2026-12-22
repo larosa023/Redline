@@ -59,6 +59,7 @@ public sealed partial class MainWindow : Window
         Vm.PropertyChanged += OnVmChanged;
         Vm.Toasts.CollectionChanged += (_, _) => RenderToasts();
         Vm.Installer = _launcher.RepairAsync;
+        Vm.HelperSource = Path.Combine(AppContext.BaseDirectory, "helper");   // lets an outdated helper update itself
         ThemeBrushes.Changed += () => { Root.RequestedTheme = ThemeBrushes.ElementTheme; UpdateNav(); BuildSwatches(); ApplyTitleBar(); };
         Root.RequestedTheme = ThemeBrushes.ElementTheme;
         ApplyTitleBar();

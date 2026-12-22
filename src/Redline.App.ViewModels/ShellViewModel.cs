@@ -73,6 +73,9 @@ public sealed class ShellViewModel : ObservableObject
     /// <summary>Runs the elevated helper installer (one admin prompt). Returns false if it didn't finish (e.g. the prompt was declined).</summary>
     public Func<Task<bool>>? Installer { get; set; }
 
+    /// <summary>Folder of the helper that came with this app version (the app's "helper" subfolder).</summary>
+    public string? HelperSource { get; set; }
+
     /// <summary>Waiting between connection attempts. Replaceable for tests.</summary>
     public Func<TimeSpan, Task> Delay { get; set; } = Task.Delay;
 
@@ -93,7 +96,7 @@ public sealed class ShellViewModel : ObservableObject
         Repairing = true;
         try
         {
-            if (!await Installer())
+            if (!await TrySilentUpdateAsync() && !await Installer())
             {
                 LastError = Copy.HelperSetupDidNotFinish;
                 return;
@@ -114,6 +117,21 @@ public sealed class ShellViewModel : ObservableObject
             Repairing = false;
             if (HelperMissing) StartReconnecting();
         }
+    }
+
+    /// <summary>
+    /// A running helper that's out of date can install the new one itself, after checking it is signed by Redline's
+    /// release key, so there's no admin prompt. Older helpers don't know how; then the admin prompt is used.
+    /// </summary>
+    async Task<bool> TrySilentUpdateAsync()
+    {
+        if (HelperMissing || !HelperOutdated || HelperSource is null) return false;
+        try
+        {
+            var r = await _helper.RequestAsync(MessageTypes.UpdateHelper, new UpdateHelperRequest(HelperSource));
+            return r.Type == MessageTypes.Ok;
+        }
+        catch (HelperUnavailableException) { return false; }
     }
 
     void OnHelperLost()

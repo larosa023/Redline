@@ -18,7 +18,7 @@ public static class MessageTypes
         ResetFactory = "ResetFactory", Undo = "Undo", SaveProfile = "SaveProfile", AddProfile = "AddProfile",
         DeleteProfile = "DeleteProfile", RenameProfile = "RenameProfile", StartAutoTune = "StartAutoTune",
         CancelAutoTune = "CancelAutoTune", RunBeforeAfter = "RunBeforeAfter", UpdateSettings = "UpdateSettings",
-        GetHistory = "GetHistory", ExportReport = "ExportReport", AcceptIntelWaiver = "AcceptIntelWaiver",
+        GetHistory = "GetHistory", ExportReport = "ExportReport", UpdateHelper = "UpdateHelper", AcceptIntelWaiver = "AcceptIntelWaiver",
         GetWeekly = "GetWeekly", Quit = "Quit", GetSeries = "GetSeries", ImportProfile = "ImportProfile",
         GetGameFps = "GetGameFps", ClearGameFps = "ClearGameFps", GetCheckup = "GetCheckup", StartVramTest = "StartVramTest",
         CancelVramTest = "CancelVramTest", StartStabilityCheck = "StartStabilityCheck", CancelStabilityCheck = "CancelStabilityCheck";
@@ -65,6 +65,8 @@ public sealed record StageApplyRequest(string DeviceId, TuneSettings Settings, S
 public sealed record StageApplyResponse(Guid Token, TuneSettings Applied, IReadOnlyList<SafetyIssue> Issues, int Seconds);
 public sealed record TokenRequest(Guid Token);
 /// <summary>The helper's own files for a diagnostics report, as text. The app writes the zip as the signed-in user.</summary>
+/// <summary>Asks the helper to install the signed helper package in <paramref name="SourceDir"/> (the app's own copy).</summary>
+public sealed record UpdateHelperRequest(string SourceDir);
 public sealed record ReportResponse(IReadOnlyDictionary<string, string> Files);
 public sealed record ApplyProfileRequest(string DeviceId, string ProfileId);
 public sealed record ProfileRequest(Profile Profile);

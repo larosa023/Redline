@@ -167,3 +167,52 @@ public class HelperRecoveryTests
         Assert.True(client.Connected);
     }
 }
+
+public class SilentHelperUpdateTests
+{
+    [Fact]
+    public async Task OutdatedHelper_UpdatesItself_WithoutTheAdminPrompt()
+    {
+        var h = new FakeHelper();
+        h.Respond = (t, p) => t == MessageTypes.UpdateHelper ? IpcMessage.OkFor(0, null) : null;
+        var s = new ShellViewModel(h, FakeHelper.Inline) { AppVersion = "9.9.9", HelperSource = @"C:\app\helper", Delay = HelperRecoveryTests.InstantThenNever(1000) };
+        var prompts = 0;
+        s.Installer = () => { prompts++; return Task.FromResult(true); };
+        await s.LoadAsync();
+        Assert.True(s.HelperOutdated);
+
+        await s.RepairCommand.ExecuteAsync();
+
+        var req = (UpdateHelperRequest)h.Sent.Single(m => m.Type == MessageTypes.UpdateHelper).Payload!;
+        Assert.Equal(@"C:\app\helper", req.SourceDir);
+        Assert.Equal(0, prompts);
+    }
+
+    [Fact]
+    public async Task HelperCantUpdateItself_FallsBackToTheAdminPrompt()
+    {
+        var h = new FakeHelper();   // an older helper answers UpdateHelper with an error
+        h.Respond = (t, p) => t == MessageTypes.UpdateHelper ? IpcMessage.Error(0, "unknown request") : null;
+        var s = new ShellViewModel(h, FakeHelper.Inline) { AppVersion = "9.9.9", HelperSource = @"C:\app\helper", Delay = HelperRecoveryTests.InstantThenNever(1000) };
+        var prompts = 0;
+        s.Installer = () => { prompts++; return Task.FromResult(true); };
+        await s.LoadAsync();
+
+        await s.RepairCommand.ExecuteAsync();
+
+        Assert.Equal(1, prompts);
+    }
+
+    [Fact]
+    public async Task HelperMissing_UsesTheAdminPrompt()   // nothing to ask: first install
+    {
+        var h = new FakeHelper { Available = false };
+        var s = new ShellViewModel(h, FakeHelper.Inline) { HelperSource = @"C:\app\helper", Delay = HelperRecoveryTests.InstantThenNever(1000) };
+        var prompts = 0;
+        s.Installer = () => { prompts++; h.Available = true; return Task.FromResult(true); };
+        await s.LoadAsync();
+        await s.RepairCommand.ExecuteAsync();
+        Assert.Equal(1, prompts);
+        Assert.Empty(h.Sent.Where(m => m.Type == MessageTypes.UpdateHelper));
+    }
+}

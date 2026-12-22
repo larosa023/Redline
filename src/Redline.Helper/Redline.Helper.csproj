@@ -20,6 +20,10 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.2" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Written by the release job from the signing secret; absent in other builds (no self-update then). -->
+    <EmbeddedResource Include="release-key.pem" LogicalName="Redline.Helper.release-key.pem" Condition="Exists('release-key.pem')" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Redline.Helper.Tests" />
   </ItemGroup>
 </Project>
