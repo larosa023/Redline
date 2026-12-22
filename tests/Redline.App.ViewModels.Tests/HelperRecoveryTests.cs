@@ -213,6 +213,6 @@ public class SilentHelperUpdateTests
         await s.LoadAsync();
         await s.RepairCommand.ExecuteAsync();
         Assert.Equal(1, prompts);
-        Assert.Empty(h.Sent.Where(m => m.Type == MessageTypes.UpdateHelper));
+        Assert.DoesNotContain(h.Sent, m => m.Type == MessageTypes.UpdateHelper);
     }
 }
