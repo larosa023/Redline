@@ -59,6 +59,7 @@ public sealed partial class MainWindow : Window
         Vm.PropertyChanged += OnVmChanged;
         Vm.Toasts.CollectionChanged += (_, _) => RenderToasts();
         Vm.Installer = _launcher.RepairAsync;
+        Root.SizeChanged += OnRootSizeChanged;
         Vm.HelperSource = Path.Combine(AppContext.BaseDirectory, "helper");   // lets an outdated helper update itself
         ThemeBrushes.Changed += () => { Root.RequestedTheme = ThemeBrushes.ElementTheme; UpdateNav(); BuildSwatches(); ApplyTitleBar(); };
         Root.RequestedTheme = ThemeBrushes.ElementTheme;
@@ -162,10 +163,22 @@ public sealed partial class MainWindow : Window
 
     void AddNav(string name)
     {
-        var b = new Button { Content = name, Padding = new Thickness(14, 8, 14, 8), CornerRadius = new CornerRadius(999), BorderThickness = new Thickness(0), MinHeight = 36 };
+        var b = new Button { Content = name, Padding = NavPadding(), CornerRadius = new CornerRadius(999), BorderThickness = new Thickness(0), MinHeight = 36 };
         b.Click += (_, _) => Navigate(name);
         _navButtons[name] = b;
         Nav.Children.Add(b);
+    }
+
+    // Nine pages don't fit at full padding in a narrow window; tighten the pills instead of clipping the last one.
+    double _navWidth = double.MaxValue;
+    Thickness NavPadding() => _navWidth < 1150 ? new Thickness(8, 8, 8, 8) : _navWidth < 1300 ? new Thickness(11, 8, 11, 8) : new Thickness(14, 8, 14, 8);
+
+    void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var before = NavPadding();
+        _navWidth = e.NewSize.Width;
+        if (NavPadding() == before) return;
+        foreach (var b in _navButtons.Values) b.Padding = NavPadding();
     }
 
     void Navigate(string name)

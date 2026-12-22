@@ -205,7 +205,7 @@ public sealed partial class SettingsPage : UserControl
         {
             var rule = r;
             var row = new Grid { ColumnSpacing = 8 };
-            foreach (var w in new[] { 210.0, 100, 110, 120, 0, 0 })
+            foreach (var w in new[] { 245.0, 100, 110, 120, 0, 0 })
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = w > 0 ? new GridLength(w) : GridLength.Auto });
             var sensor = new ComboBox { ItemsSource = AlertsViewModel.Sensors, DisplayMemberPath = "Name", HorizontalAlignment = HorizontalAlignment.Stretch };
             sensor.SelectedItem = AlertsViewModel.Sensors.FirstOrDefault(x => x.Sensor == rule.Sensor);
